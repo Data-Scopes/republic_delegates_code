@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Build a 1705–1795 release from rc6's person ids (``docs/CHECK_1705_1795.md``: rc7 re-assigned 35,670 rows to
+wrong persons; rc6, delegate-qa's bake with the approved corrections, has the right ones).
+
+Inputs (read-only): rc6 ``attendance_long``; ``release/1705_1795/release_20260701/g_number_assignment.json``;
+``release/final_release_20260701/delegates_1705_1795_20260701.json``; the president patch ops
+(``president_18c_20260701.ops.parquet``) and the identity patch (``identity_g_id_patch.json``).
+
+Steps:
+0. ids that are the text of a correction record (a delegate-qa bake fault) become the record's innermost to_id.
+   Then the obvious review reversals (``1705_1795/corrections/obvious_review_reversals.csv``, from
+   ``check_review_reassignments_1705_1795.py``) put rows back on the code's person, by day and offsets.
+   Rows whose id is in ``NO_PERSON_IDS`` are dropped: -20 marks the ZEx attendance ("prince van orange en
+   nassau"), which is no delegate and gets no G number (user, 2026-12-22). The ids stay in the bake for rebuilds.
+1. **G per rc6 person** through ``g_number_assignment`` (cons_id_str → g_id). rc6 persons without a G (those rc7
+   had replaced) get new G numbers after the highest one (``source = rc6_person``); their delegate-table row comes
+   from rc6's person columns.
+2. **One row per (G, date)**: rc6 has persons twice on a day (a president row beside a delegate row, or two
+   occurrences mapped to one person); they fold into one row (counted in the notes).
+3. **Presidents**: rc6's own ``class = president`` rows first; then the president patch's two old18 recoveries
+   (inline offsets, legacy identification), only on dates the rc6 track leaves without a president; then the
+   identity patch's 120 reviewed ``assign_president`` operations, which win on their dates. One president per day.
+4. **Person fields** (name, life years, province, RAA_nr) from the delegate table per G.
+5. **Splits** (``--splits``, before step 1): a row whose form holds two delegates run together gets the left man,
+   and a copy the right man (``apply_splits``). Column ``split`` = 1 marks a person-day that exists only through
+   such a copy (filter on it to count without splits).
+
+Writes ``release/release_<DATE>_rc6/``: attendance and delegates JSON (the old release's layout),
+``g_number_assignment.json`` (old + new), ``build_stats.json``, ``RELEASE_NOTES.md``. MANIFEST is not changed.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+RC6_DEFAULT = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
+OLD = ROOT / "release/final_release_20260701"
+GNUM = ROOT / "release/1705_1795/release_20260701/g_number_assignment.json"
+NO_PERSON_IDS = frozenset({"-20"})  # ZEx attendance: no delegate, no G (user, 2026-12-22)
+PRES_OPS = OLD / "president_18c_20260701.ops.parquet"
+IDENT = OLD / "identity_g_id_patch.json"
+REVERSALS = ROOT / "1705_1795/corrections/obvious_review_reversals.csv"
+DATE_DEFAULT = "20261221"
+EPOCH = pd.Timestamp("1970-01-01")
+
+
+def ms(day: str) -> int:
+    return int((pd.Timestamp(day) - EPOCH) // pd.Timedelta(milliseconds=1))
+
+
+def year_or_q(v):
+    n = pd.to_numeric(v, errors="coerce")
+    return int(n) if pd.notna(n) else "?"
+
+
+def raa_nr(cons: str):
+    return int(cons) if cons.isdigit() else cons
+
+
+def resolve_id(v: str) -> str:
+    """rc6 has some ids as the text of a correction record ("{'to_id': '13065', 'from_id': …}", sometimes nested):
+    delegate-qa's bake wrote the rich correction format instead of its to_id. The innermost to_id is the person."""
+    if not v.startswith("{"):
+        return v
+    m = re.search(r"'to_id': '([^']+)'", v)
+    return m.group(1) if m else v
+
+
+def apply_splits(r6: pd.DataFrame, path: Path | None) -> tuple[pd.DataFrame, dict]:
+    """Rows whose written form holds two delegates run together (reviewed in ``split_view_1705_1795.py``; the user,
+    2026-12-22: "i opted for 2 assignments to 1 row"): the row gets the left man (the split decision is later and
+    more specific than a correction on that row), and a copy of it the right man (same day, offset and form).
+    ``split_part`` 0 = no split, 1 = the left half, 2 = the added right half. The old ``staged_splits.json`` is
+    not used: its keys point to the wrong rows (docs/BUILD_FROM_SOURCE_1705_1795.md)."""
+    r6 = r6.copy()
+    r6["split_part"] = 0
+    st = {"file": str(path) if path else None, "entries": 0, "rows_split": 0, "right_rows_added": 0,
+          "entries_without_row": 0, "left_changed": 0}
+    if not path:
+        return r6, st
+    sp = json.loads(Path(path).read_text())
+    st["entries"] = len(sp)
+    if not sp:
+        return r6, st
+    assert "src_row" in r6.columns, "splits need src_row in the attendance parquet"
+    left = {int(k): resolve_id(str(v["left_id"])) for k, v in sp.items() if v.get("left_id")}
+    right = {int(k): resolve_id(str(v["right_id"])) for k, v in sp.items() if v.get("right_id")}
+    hit = r6.src_row.isin(set(left) | set(right))
+    st["entries_without_row"] = len(set(left) | set(right)) - int(r6.loc[hit, "src_row"].nunique())
+    new_left = r6.loc[hit, "src_row"].map(left)
+    changed = new_left.notna() & (new_left != r6.loc[hit, "cons"])
+    st["left_changed"] = int(changed.sum())
+    r6.loc[hit & r6.src_row.isin(set(left)), "cons"] = r6.loc[hit & r6.src_row.isin(set(left)), "src_row"].map(left)
+    r6.loc[hit, "split_part"] = 1
+    dup = r6[hit & r6.src_row.isin(set(right))].copy()
+    dup["cons"] = dup["src_row"].map(right)
+    dup["split_part"] = 2
+    st["rows_split"] = int(hit.sum())
+    st["right_rows_added"] = len(dup)
+    return pd.concat([r6, dup], ignore_index=True), st
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(
+        "--attendance-long",
+        type=Path,
+        default=RC6_DEFAULT,
+        help="consolidated attendance parquet (default: MANIFEST rc6)",
+    )
+    ap.add_argument("--date", default=DATE_DEFAULT, help="release date YYYYMMDD: file names and built_on (default %(default)s)")
+    ap.add_argument("--out", type=Path, default=None, help="output folder (default release/release_<date>_rc6)")
+    ap.add_argument("--splits", type=Path, default=None,
+                    help="reviewed splits (worksheet splits_reviewed.json from split_view_1705_1795.py): "
+                         "src_row -> {left_id, right_id}; default none")
+    args = ap.parse_args()
+    DATE = args.date
+    OUT = args.out or ROOT / "release" / f"release_{DATE}_rc6"
+    rc6_path = args.attendance_long
+    stats: dict = {"attendance_long": str(rc6_path.relative_to(ROOT)) if rc6_path.is_relative_to(ROOT)
+                   else str(rc6_path)}
+    r6 = pd.read_parquet(rc6_path)
+    r6["date"] = pd.to_datetime(dict(year=r6.j, month=r6.m, day=r6.d)).dt.strftime("%Y-%m-%d")
+    r6["cons"] = r6.delegate_id.astype(str).map(resolve_id)
+    stats["rc6_rows_with_correction_record_as_id"] = int(r6.delegate_id.astype(str).str.startswith("{").sum())
+    rev = pd.read_csv(REVERSALS, dtype={"from_id": str, "to_id": str})
+    key = ["j", "m", "d", "offset", "end"]
+    n = len(r6)
+    r6 = r6.merge(rev[key + ["from_id", "to_id"]].drop_duplicates(key + ["from_id"]), on=key, how="left")
+    assert len(r6) == n, "a reversal key matches more than one rc6 row"
+    hit = r6.to_id.notna() & (r6.cons == r6.from_id)
+    r6.loc[hit, "cons"] = r6.loc[hit, "to_id"]
+    r6 = r6.drop(columns=["from_id", "to_id"])
+    stats["obvious_review_reversals_applied"] = int(hit.sum())
+    r6, stats["splits"] = apply_splits(r6, args.splits)
+    drop = r6.cons.isin(NO_PERSON_IDS)
+    stats["rows_dropped_no_person_id"] = {c: int((r6.cons == c).sum()) for c in sorted(NO_PERSON_IDS)}
+    r6 = r6[~drop].reset_index(drop=True)
+    gnum = json.load(open(GNUM))
+    c2g = {str(g["cons_id_str"]): g["g_id"] for g in gnum}
+    persons = pd.DataFrame(json.load(open(OLD / "delegates_1705_1795_20260701.json")))
+
+    # 1. new G numbers for rc6 persons without one
+    missing = sorted(set(r6.cons) - set(c2g), key=lambda c: (not c.isdigit(), int(c) if c.isdigit() else 0, c))
+    top = max(int(g["g_id"][1:]) for g in gnum)
+    new_g = []
+    first = r6.drop_duplicates("cons").set_index("cons")
+    for i, c in enumerate(missing, 1):
+        g = f"G{top + i:06d}"
+        c2g[c] = g
+        new_g.append({"cons_id_str": c, "g_id": g, "source": "rc6_person"})
+        p = first.loc[c]
+        persons.loc[len(persons)] = {"id": g, "delegate_name": p.fullname, "birth_year": year_or_q(p.birth_year),
+                                     "death_year": year_or_q(p.death_year), "provincie": p.provincie,
+                                     "RAA_nr": raa_nr(c)}
+    stats["new_g_numbers"] = len(new_g)
+    stats["rows_of_new_g_persons"] = int(r6.cons.isin(missing).sum())
+    r6["g"] = r6.cons.map(c2g)
+
+    # 2. one row per (G, date)
+    grp = r6.groupby(["g", "date"])
+    kinds = grp["class"].agg(lambda s: "+".join(sorted(s)))
+    stats["rc6_rows"] = len(r6)
+    stats["person_days_with_two_delegate_occurrences"] = int(kinds.str.count("delegate").gt(1).sum())
+    stats["person_days_with_president_and_delegate_row"] = int((kinds.str.contains("president")
+                                                                & kinds.str.contains("delegate")).sum())
+    base = kinds.reset_index()[["g", "date"]]
+    base["president"] = 0
+    # split = 1: the person-day exists only through the right-hand half of a split row
+    only_split = grp["split_part"].agg(lambda s: int((s == 2).all()))
+    base["split"] = [int(only_split.get((g, d), 0)) for g, d in zip(base.g, base.date)]
+    stats["split_person_days"] = int(base["split"].sum())
+    if stats["splits"]["right_rows_added"]:
+        stats["splits"]["right_rows_folded_into_existing_person_day"] = \
+            stats["splits"]["right_rows_added"] - stats["split_person_days"]
+    idx = {(g, d): i for i, (g, d) in enumerate(zip(base.g, base.date))}
+
+    def ensure(g: str, d: str) -> int:
+        if (g, d) not in idx:
+            idx[(g, d)] = len(base)
+            base.loc[len(base)] = {"g": g, "date": d, "president": 0, "split": 0}
+            stats["inserted_rows"] = stats.get("inserted_rows", 0) + 1
+        return idx[(g, d)]
+
+    # 3. presidents
+    pres_day: dict[str, str] = {}
+    for g, d in r6[r6["class"] == "president"][["g", "date"]].drop_duplicates().itertuples(index=False):
+        if d in pres_day and pres_day[d] != g:
+            stats["rc6_days_with_two_presidents"] = stats.get("rc6_days_with_two_presidents", 0) + 1
+            continue
+        pres_day[d] = g
+    stats["president_days_rc6"] = len(pres_day)
+    ops = pd.read_parquet(PRES_OPS)
+    rec = ops[ops.source != "attendance_long_rc6"]
+    used = skipped = 0
+    for o in rec.itertuples(index=False):
+        if o.date in pres_day:
+            skipped += 1
+            continue
+        pres_day[o.date] = o.g_id
+        used += 1
+    stats["president_days_from_old18_recovery"] = used
+    stats["old18_recovery_ops_skipped_rc6_has_president"] = skipped
+    ident = json.load(open(IDENT))["apply_operations"]
+    over = 0
+    for o in ident:
+        if o["op"] == "assign_president":
+            over += pres_day.get(o["date"]) != o["g_id"]
+            pres_day[o["date"]] = o["g_id"]
+    stats["identity_review_assignments"] = sum(o["op"] == "assign_president" for o in ident)
+    stats["identity_review_changed_president"] = over
+    for d, g in pres_day.items():
+        base.at[ensure(g, d), "president"] = 1
+    stats["president_rows"] = int(base.president.sum())
+
+    # 4. person fields per G
+    pt = persons.drop_duplicates("id").set_index("id")
+    unknown = sorted(set(base.g) - set(pt.index))
+    assert not unknown, f"G without a person row: {unknown[:5]}"
+    base = base.sort_values(["date", "g"]).reset_index(drop=True)
+    out = pd.DataFrame({"id": base.g, "delegate_name": base.g.map(pt.delegate_name),
+                        "birth_year": base.g.map(pt.birth_year), "death_year": base.g.map(pt.death_year),
+                        "provincie": base.g.map(pt.provincie), "date": base.date.map(ms), "delegate": 1,
+                        "president": base.president.astype(int), "RAA_nr": base.g.map(pt.RAA_nr),
+                        "split": base.split.astype(int)})
+    assert not out.duplicated(["id", "date"]).any()
+    assert out[out.president == 1].groupby("date").size().max() == 1
+    stats["release_rows"] = len(out)
+    stats["sitting_days"] = int(base.date.nunique())
+    stats["sitting_days_without_president"] = int(base.date.nunique() - len(pres_day))
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    out.to_json(OUT / f"attendance_1705_1795_{DATE}.json", orient="records", indent=2)
+    persons.to_json(OUT / f"delegates_1705_1795_{DATE}.json", orient="records", indent=2, force_ascii=False)
+    (OUT / "g_number_assignment.json").write_text(json.dumps(gnum + new_g, indent=2, ensure_ascii=False) + "\n")
+    (OUT / "new_g_numbers.json").write_text(json.dumps(new_g, indent=2, ensure_ascii=False) + "\n")
+    stats["built_on"] = DATE   # a date, not the clock: equal inputs give equal files
+    (OUT / "build_stats.json").write_text(json.dumps(stats, indent=2) + "\n")
+    print(json.dumps(stats, indent=1))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Build the 1610–1630 JSON release from rc4, in the layout of the old release's 1610–1630 JSON.
+
+The 1610–1630 JSON in ``final_release_20260701`` came from the broken rc1 run (names and life years of other
+persons, e.g. G02000 "Wittensz" born 1728). This replaces it with rc4: the finished RAA review, the index
+corrections and the merged split persons.
+
+Inputs (read-only): rc4 ``delegates`` and ``attendance_long``; RAA (``abbrd.parquet``) for names and life years.
+
+- One row per (G, date), as in rc4. ``presence_value`` 2 = president (``president`` 1).
+- ``delegate_name``: RAA's full name when the delegate has an RAA person, else the name as written in the
+  lists (``NAAM``).
+- ``birth_year`` / ``death_year``: RAA's, "?" when unknown or without an RAA person.
+- ``RAA_nr``: the RAA number (int), or the ``republic_add_`` id for delegates not in RAA; null without a person.
+
+Writes ``release/release_<DATE>_1610_1630_rc4/``: attendance and delegates JSON, ``build_stats.json``,
+``RELEASE_NOTES.md``. MANIFEST, ``release/current`` and the old release are not changed.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+C = ROOT / "1610_1630/consolidated"
+RAA = Path("/Volumes/2tb disk/datasets/republic/gedelegeerden/abbrd.parquet")
+DATE = "20261221"
+OUT = ROOT / "release" / f"release_{DATE}_1610_1630_rc4"
+
+
+def year_or_q(v):
+    n = pd.to_numeric(v, errors="coerce")
+    return int(n) if pd.notna(n) else "?"
+
+
+def main() -> None:
+    dl = pd.read_parquet(C / "delegates_1610_1630_v1.0-rc4.parquet")
+    att = pd.read_parquet(C / "attendance_long_1610_1630_v1.0-rc4.parquet")
+    raa = pd.read_parquet(RAA)
+    raa["id"] = raa.id_latest.astype(str)
+    person = raa.groupby("id").agg(name=("fullname", "first"), b=("geboortejaar", "first"),
+                                   d=("overlijdensjaar", "first"))
+
+    rows = []
+    for r in dl.itertuples():
+        rid = str(r.matched_id or "").removesuffix(".0")
+        has = rid in person.index
+        p = person.loc[rid] if has else None
+        rows.append({"id": r.unified_id,
+                     "delegate_name": " ".join(str(p["name"]).split()) if has else r.NAAM,
+                     "provincie": r.PROV,
+                     "birth_year": year_or_q(p["b"]) if has else "?",
+                     "death_year": year_or_q(p["d"]) if has else "?",
+                     "RAA_nr": (int(rid) if rid.isdigit() else rid) if rid else None})
+    by_g = {r["id"]: r for r in rows}
+
+    a = att.sort_values(["date", "unified_id"])
+    keys = ("delegate_name", "birth_year", "death_year", "provincie")
+    out = [{"id": g} | {k: by_g[g][k] for k in keys}
+           | {"date": d, "delegate": 1, "president": int(pres), "RAA_nr": by_g[g]["RAA_nr"]}
+           for g, d, pres in zip(a.unified_id, a.date, a.is_president)]
+
+    j = pd.to_datetime(a.date).dt.year.to_numpy()
+    b = pd.to_numeric(a.unified_id.map(lambda g: by_g[g]["birth_year"]), errors="coerce").to_numpy()
+    dd = pd.to_numeric(a.unified_id.map(lambda g: by_g[g]["death_year"]), errors="coerce").to_numpy()
+    imp = ((j - b) < 18) | (j > dd)
+    pres_per_day = a.groupby("date").is_president.sum()
+    stats = {
+        "source": "rc4 (1610_1630/consolidated/*_1610_1630_v1.0-rc4.*)",
+        "delegates": len(rows),
+        "delegates_without_raa_person": sum(r["RAA_nr"] is None for r in rows),
+        "delegates_with_republic_add_id": sum(str(r["RAA_nr"]).startswith("republic_add_") for r in rows),
+        "attendance_rows": len(out),
+        "rows_without_raa_person": int(sum(by_g[g]["RAA_nr"] is None for g in a.unified_id)),
+        "sitting_days": int(a.date.nunique()),
+        "first_date": a.date.min(), "last_date": a.date.max(),
+        "president_rows": int(a.is_president.sum()),
+        "days_without_president": int((pres_per_day == 0).sum()),
+        "days_with_two_presidents": int((pres_per_day > 1).sum()),
+        "rows_under_18_or_dead": int(imp.sum()),
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+    who = a.loc[imp].groupby("unified_id").date.agg(["min", "max", "size"])
+    impossible_who = "".join(
+        f"; {g} {by_g[g]['delegate_name']} (RAA {by_g[g]['RAA_nr']}), {n} rows {lo} – {hi}"
+        for g, (lo, hi, n) in who.iterrows())
+    OUT.mkdir(parents=True, exist_ok=True)
+    json.dump(out, open(OUT / f"attendance_1610_1630_{DATE}.json", "w"), ensure_ascii=False, allow_nan=False)
+    json.dump(rows, open(OUT / f"delegates_1610_1630_{DATE}.json", "w"),
+              ensure_ascii=False, allow_nan=False)
+    json.dump(stats, open(OUT / "build_stats.json", "w"), ensure_ascii=False, indent=1)
+    (OUT / "RELEASE_NOTES.md").write_text(f"""# release_{DATE}_1610_1630_rc4 (1610–1630)
+
+Canonical since 2026-12-21 as the 1610–1630 part of `release/final_release_20261221` (copied there under the old
+file names). It replaces the JSON of `final_release_20260701`, which came from the broken rc1 run (names and life years of other persons, e.g. G02000 "Wittensz", born 1728).
+
+Built by `scripts/build_release_1610_1630_rc4.py` from rc4: the RAA numbers corrected by the RGP indexes
+(vols. 1–7) and the finished RAA review, split persons merged (`CHANGELOG.md`, `docs/INDEX_1610_1630.md`).
+
+Layout as the old 1610–1630 JSON: attendance rows `id, delegate_name, birth_year, death_year, provincie, date,
+delegate, president, RAA_nr`; delegates `id, delegate_name, provincie, birth_year, death_year, RAA_nr`.
+- `delegate_name`: RAA's full name where the delegate has an RAA person, else the name as written in the lists.
+- Life years from RAA; "?" when unknown. `RAA_nr` is an int (the old file had floats), a `republic_add_` id for
+  {stats['delegates_with_republic_add_id']} delegates not in RAA, null for {stats['delegates_without_raa_person']} delegates without a person yet.
+- `date` is an ISO date string, as before.
+
+Figures: {stats['delegates']} delegates,
+{stats['attendance_rows']:,} attendance rows on {stats['sitting_days']:,} sitting days
+({stats['first_date']} – {stats['last_date']}); {stats['president_rows']:,} president rows.
+
+Known:
+- {stats['rows_without_raa_person']} rows have no RAA person (candidates for `republic_add_` ids).
+- {stats['days_without_president']} sitting days without a president, {stats['days_with_two_presidents']} with two.
+- {stats['rows_under_18_or_dead']} rows fall before age 18 or after death by RAA's life years{impossible_who}.
+""")
+    print(json.dumps(stats, indent=1))
+
+
+if __name__ == "__main__":
+    main()
