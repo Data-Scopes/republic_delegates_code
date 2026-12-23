@@ -48,7 +48,8 @@ The scripts declare their dependencies inline (PEP 723); run them with [uv](http
 correction files and the bake code) and an extract of the RAA. These are not public, so the build cannot be
 rerun from this repository alone. Default paths point to the author's local layout (`~/develop/...`); most
 scripts take the paths as options. The code documents exactly how each release was made; the checksums in
-`build_provenance.json` tie a release to a commit of this code.
+`build_provenance.json` tie a release to a commit of the working repository this code was exported from: release
+2026-12-23 names commit `9647caf`, which this repository's tag `v20261223` contains.
 
 ## Tests
 
@@ -58,4 +59,5 @@ The tests use small fixtures and run without the inputs.
 
 ## Licence
 
-<!-- LICENCE -->
+The code is licensed under the European Union Public Licence v. 1.2 (EUPL-1.2); see `LICENSE`. The data
+releases on Zenodo carry their own licence.

@@ -112,6 +112,8 @@ def main(argv: list[str] | None = None) -> int:
     inputs = {f"worksheet/{n}": sha256(a.ws / n) for n in WS_INPUTS if (a.ws / n).exists()}
     inputs |= {n: sha256(ROOT / n) for n in RELEASE_INPUTS}
     inputs["reference_bake (rc6's)"] = sha256(a.reference_bake)
+    extab = Path.home() / "develop/raa_convert/extab.pkl"   # person details for men the bake has none for
+    inputs["raa_convert/extab.pkl"] = sha256(extab)
 
     # 2. bake with the app's code
     bake_p.parent.mkdir(parents=True, exist_ok=True)

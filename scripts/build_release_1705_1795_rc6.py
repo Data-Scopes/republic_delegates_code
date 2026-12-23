@@ -14,7 +14,10 @@ Steps:
    nassau"), which is no delegate and gets no G number (user, 2026-12-22). The ids stay in the bake for rebuilds.
 1. **G per rc6 person** through ``g_number_assignment`` (cons_id_str → g_id). rc6 persons without a G (those rc7
    had replaced) get new G numbers after the highest one (``source = rc6_person``); their delegate-table row comes
-   from rc6's person columns.
+   from rc6's person columns. Men the bake has no person columns for (a correction brought them in) get name,
+   life years and province from the RAA (``raa_details``); ``republic_add_*`` ids the name their source rows give
+   and the province of the identical name in the worksheet's ``new_delegates.json``. The build fails on a
+   delegate without a name; men without a province are counted in ``build_stats.json``.
 2. **One row per (G, date)**: rc6 has persons twice on a day (a president row beside a delegate row, or two
    occurrences mapped to one person); they fold into one row (counted in the notes).
 3. **Presidents**: rc6's own ``class = president`` rows first; then the president patch's two old18 recoveries
@@ -60,6 +63,69 @@ def year_or_q(v):
 
 def raa_nr(cons: str):
     return int(cons) if cons.isdigit() else cons
+
+
+EXTAB = Path.home() / "develop/raa_convert/extab.pkl"
+SG_INST = re.compile(r"^Staten-Generaal der Verenigde")
+
+
+PROVINCES = {"Holland", "Zeeland", "Utrecht", "Friesland", "Overijssel", "Groningen", "Gelderland"}
+PROVINCE_WORDS = [("Holland", "Holland"), ("Zeeland", "Zeeland"), ("Utrecht", "Utrecht"), ("Friesland", "Friesland"),
+                  ("Overijssel", "Overijssel"), ("Groningen", "Groningen"), ("Ommelanden", "Groningen"),
+                  ("Gelderland", "Gelderland"), ("Veluwe", "Gelderland"), ("Zutphen", "Gelderland"),
+                  ("Nijmegen", "Gelderland")]
+
+
+def province_in_name(inst_name) -> str | None:
+    """The province an institution's name names (\"Gecommitteerde Raden van Holland …\"); none for the Generality
+    colleges, which name none."""
+    if not isinstance(inst_name, str):
+        return None
+    for w, p in PROVINCE_WORDS:
+        if w in inst_name:
+            return p
+    return None
+
+
+def raa_details(ids: list[str], extab: Path = EXTAB) -> dict[str, dict]:
+    """Name, life years and province from the RAA (``extab.pkl``) for persons the bake has no person columns for:
+    men a correction brought in straight from the RAA (found 2026-12-23: 85 ids, ~9,000 rows without a name).
+    Life years only where the RAA has them (no hypothetical life). Province: the man's States General terms;
+    otherwise the most frequent province among all his appointments; otherwise none."""
+    want = {int(i) for i in ids if str(i).isdigit()}
+    if not want:
+        return {}
+    x = pd.read_pickle(extab)
+    p = x["persoon"].set_index("id")
+    inst = x["instelling"].set_index("id")["naam"]
+    sg = set(inst[inst.str.match(SG_INST, na=False)].index)
+    prov = x["provincie"].set_index("id")["naam"]
+    gew = x["gewest"].set_index("id")["naam"]
+    a = x["aanstelling"]
+    a = a[a["persoon_id"].isin(want)].copy()
+
+    def where(t) -> str | None:
+        v = gew.get(t.gewest_id) if pd.notna(t.gewest_id) else (prov.get(t.provincie_id) if pd.notna(t.provincie_id) else None)
+        return v if v in PROVINCES else None   # not a later region ("Monden van de IJssel", "Noord-Brabant")
+
+    a["pv"] = [where(t) for t in a.itertuples()]
+    out = {}
+    for i in sorted(want):
+        if i not in p.index:
+            continue
+        r = p.loc[i]
+        name = ", ".join(s for s in [str(r["geslachtsnaam"] or "").strip(),
+                                     " ".join(str(v).strip() for v in [r["voornaam"], r["tussenvoegsel"]] if v and pd.notna(v))] if s)
+        mine = a[a["persoon_id"] == i]
+        pv = mine.loc[mine["instelling_id"].isin(sg), "pv"].dropna()
+        if pv.empty:
+            pv = mine["pv"].dropna()
+        if pv.empty:   # the RAA rarely codes the province on an appointment; the institution's name often has it
+            pv = mine["instelling_id"].map(inst).map(province_in_name).dropna()
+        out[str(i)] = {"delegate_name": name, "birth_year": year_or_q(r["geboortejaar"]),
+                       "death_year": year_or_q(r["overlijdensjaar"]),
+                       "provincie": pv.value_counts().index[0] if not pv.empty else None}
+    return out
 
 
 def resolve_id(v: str) -> str:
@@ -118,6 +184,8 @@ def main() -> None:
     ap.add_argument("--splits", type=Path, default=None,
                     help="reviewed splits (worksheet splits_reviewed.json from split_view_1705_1795.py): "
                          "src_row -> {left_id, right_id}; default none")
+    ap.add_argument("--new-delegates", default=str(Path.home() / "develop/streamlit_worksheet/new_delegates.json"),
+                    help="the worksheet's added persons (province by identical name for republic_add_* ids)")
     args = ap.parse_args()
     DATE = args.date
     OUT = args.out or ROOT / "release" / f"release_{DATE}_rc6"
@@ -150,14 +218,39 @@ def main() -> None:
     top = max(int(g["g_id"][1:]) for g in gnum)
     new_g = []
     first = r6.drop_duplicates("cons").set_index("cons")
+    # persons the bake has no person columns for (they came in through a correction): RAA details; for ids not
+    # in the RAA (republic_add_*), the name the source rows give most often, no life years, no province
+    empty = [c for c in missing if pd.isna(first.at[c, "fullname"])]
+    raa = raa_details(empty)
+    src_name = (r6[r6.cons.isin(empty)].groupby("cons")["delegate_name"]
+                .agg(lambda s: s.dropna().value_counts().index[0] if s.notna().any() else None))
+    nd_p = Path(args.new_delegates) if args.new_delegates else None
+    nd_prov = {}
+    if nd_p and nd_p.exists():   # the worksheet's added persons: province by identical name
+        for d in json.loads(nd_p.read_text()):
+            if d.get("fullname") and d.get("provincie"):
+                nd_prov.setdefault(" ".join(str(d["fullname"]).split()), set()).add(d["provincie"])
+    filled = {"from_raa": 0, "from_source_name": 0, "province_from_new_delegates": 0, "without_province": []}
     for i, c in enumerate(missing, 1):
         g = f"G{top + i:06d}"
         c2g[c] = g
         new_g.append({"cons_id_str": c, "g_id": g, "source": "rc6_person"})
         p = first.loc[c]
-        persons.loc[len(persons)] = {"id": g, "delegate_name": p.fullname, "birth_year": year_or_q(p.birth_year),
-                                     "death_year": year_or_q(p.death_year), "provincie": p.provincie,
-                                     "RAA_nr": raa_nr(c)}
+        row = {"id": g, "delegate_name": p.fullname, "birth_year": year_or_q(p.birth_year),
+               "death_year": year_or_q(p.death_year), "provincie": p.provincie, "RAA_nr": raa_nr(c)}
+        if c in raa:
+            row |= raa[c]
+            filled["from_raa"] += 1
+        elif c in empty and src_name.get(c):
+            pv = nd_prov.get(" ".join(str(src_name[c]).split()), set())
+            row |= {"delegate_name": src_name[c], "birth_year": "?", "death_year": "?",
+                    "provincie": next(iter(pv)) if len(pv) == 1 else None}
+            filled["from_source_name"] += 1
+            filled["province_from_new_delegates"] += len(pv) == 1
+        if not row["provincie"] or pd.isna(row["provincie"]):
+            filled["without_province"].append(c)
+        persons.loc[len(persons)] = row
+    stats["new_g_person_details"] = filled
     stats["new_g_numbers"] = len(new_g)
     stats["rows_of_new_g_persons"] = int(r6.cons.isin(missing).sum())
     r6["g"] = r6.cons.map(c2g)
@@ -228,6 +321,10 @@ def main() -> None:
                         "provincie": base.g.map(pt.provincie), "date": base.date.map(ms), "delegate": 1,
                         "president": base.president.astype(int), "RAA_nr": base.g.map(pt.RAA_nr),
                         "split": base.split.astype(int)})
+    nameless = sorted(set(out.loc[out.delegate_name.isna() | (out.delegate_name.astype(str).str.strip() == ""), "id"]))
+    assert not nameless, f"delegates without a name: {nameless[:10]} ({len(nameless)})"
+    stats["rows_without_province"] = int(out.provincie.isna().sum())
+    stats["persons_without_province"] = sorted(set(out.loc[out.provincie.isna(), "id"]))
     assert not out.duplicated(["id", "date"]).any()
     assert out[out.president == 1].groupby("date").size().max() == 1
     stats["release_rows"] = len(out)
