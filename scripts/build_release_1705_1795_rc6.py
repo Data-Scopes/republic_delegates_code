@@ -23,7 +23,8 @@ Steps:
 3. **Presidents**: rc6's own ``class = president`` rows first; then the president patch's two old18 recoveries
    (inline offsets, legacy identification), only on dates the rc6 track leaves without a president; then the
    identity patch's 120 reviewed ``assign_president`` operations, which win on their dates. One president per day.
-4. **Person fields** (name, life years, province, RAA_nr) from the delegate table per G.
+4. **Person fields** (name, life years, province, RAA_nr) from the delegate table per G. The delegates JSON
+   lists only men with attendance (user, 2026-12-23).
 5. **Splits** (``--splits``, before step 1): a row whose form holds two delegates run together gets the left man,
    and a copy the right man (``apply_splits``). Column ``split`` = 1 marks a person-day that exists only through
    such a copy (filter on it to count without splits).
@@ -333,6 +334,11 @@ def main() -> None:
 
     OUT.mkdir(parents=True, exist_ok=True)
     out.to_json(OUT / f"attendance_1705_1795_{DATE}.json", orient="records", indent=2)
+    persons = persons.drop_duplicates("id")
+    keep = persons.id.isin(set(out.id))   # only delegates with attendance (user, 2026-12-23)
+    stats["delegates"] = int(keep.sum())
+    stats["delegates_dropped_without_attendance"] = int((~keep).sum())
+    persons = persons[keep]
     persons.to_json(OUT / f"delegates_1705_1795_{DATE}.json", orient="records", indent=2, force_ascii=False)
     (OUT / "g_number_assignment.json").write_text(json.dumps(gnum + new_g, indent=2, ensure_ascii=False) + "\n")
     (OUT / "new_g_numbers.json").write_text(json.dumps(new_g, indent=2, ensure_ascii=False) + "\n")

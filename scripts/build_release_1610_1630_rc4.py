@@ -56,6 +56,9 @@ def main() -> None:
                      "death_year": year_or_q(p["d"]) if has else "?",
                      "RAA_nr": (int(rid) if rid.isdigit() else rid) if rid else None})
     by_g = {r["id"]: r for r in rows}
+    present = set(att.unified_id)
+    in_table = len(rows)
+    rows = [r for r in rows if r["id"] in present]   # only delegates with attendance (user, 2026-12-23)
 
     a = att.sort_values(["date", "unified_id"])
     keys = ("delegate_name", "birth_year", "death_year", "provincie")
@@ -71,6 +74,7 @@ def main() -> None:
     stats = {
         "source": "rc4 (1610_1630/consolidated/*_1610_1630_v1.0-rc4.*)",
         "delegates": len(rows),
+        "delegates_dropped_without_attendance": in_table - len(rows),
         "delegates_without_raa_person": sum(r["RAA_nr"] is None for r in rows),
         "delegates_with_republic_add_id": sum(str(r["RAA_nr"]).startswith("republic_add_") for r in rows),
         "attendance_rows": len(out),
@@ -108,7 +112,7 @@ delegate, president, RAA_nr`; delegates `id, delegate_name, provincie, birth_yea
   {stats['delegates_with_republic_add_id']} delegates not in RAA, null for {stats['delegates_without_raa_person']} delegates without a person yet.
 - `date` is an ISO date string, as before.
 
-Figures: {stats['delegates']} delegates,
+Figures: {stats['delegates']} delegates (only those with attendance; {stats['delegates_dropped_without_attendance']} without left out),
 {stats['attendance_rows']:,} attendance rows on {stats['sitting_days']:,} sitting days
 ({stats['first_date']} – {stats['last_date']}); {stats['president_rows']:,} president rows.
 
