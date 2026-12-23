@@ -23,8 +23,9 @@ Steps:
 3. **Presidents**: rc6's own ``class = president`` rows first; then the president patch's two old18 recoveries
    (inline offsets, legacy identification), only on dates the rc6 track leaves without a president; then the
    identity patch's 120 reviewed ``assign_president`` operations, which win on their dates. One president per day.
-4. **Person fields** (name, life years, province, RAA_nr) from the delegate table per G. The delegates JSON
-   lists only men with attendance (user, 2026-12-23).
+4. **Person fields** (name, life years, province, RAA_nr) from the delegate table per G; names with surplus
+   spaces trimmed. Dates are ISO (``YYYY-MM-DD``), as in 1610–1630 (until 2026-12-23: ms since 1970). The
+   delegates JSON lists only men with attendance (user, 2026-12-23).
 5. **Splits** (``--splits``, before step 1): a row whose form holds two delegates run together gets the left man,
    and a copy the right man (``apply_splits``). Column ``split`` = 1 marks a person-day that exists only through
    such a copy (filter on it to count without splits).
@@ -50,11 +51,6 @@ PRES_OPS = OLD / "president_18c_20260701.ops.parquet"
 IDENT = OLD / "identity_g_id_patch.json"
 REVERSALS = ROOT / "1705_1795/corrections/obvious_review_reversals.csv"
 DATE_DEFAULT = "20261221"
-EPOCH = pd.Timestamp("1970-01-01")
-
-
-def ms(day: str) -> int:
-    return int((pd.Timestamp(day) - EPOCH) // pd.Timedelta(milliseconds=1))
 
 
 def year_or_q(v):
@@ -313,13 +309,14 @@ def main() -> None:
     stats["president_rows"] = int(base.president.sum())
 
     # 4. person fields per G
+    persons["delegate_name"] = persons.delegate_name.map(lambda v: " ".join(v.split()) if isinstance(v, str) else v)
     pt = persons.drop_duplicates("id").set_index("id")
     unknown = sorted(set(base.g) - set(pt.index))
     assert not unknown, f"G without a person row: {unknown[:5]}"
     base = base.sort_values(["date", "g"]).reset_index(drop=True)
     out = pd.DataFrame({"id": base.g, "delegate_name": base.g.map(pt.delegate_name),
                         "birth_year": base.g.map(pt.birth_year), "death_year": base.g.map(pt.death_year),
-                        "provincie": base.g.map(pt.provincie), "date": base.date.map(ms), "delegate": 1,
+                        "provincie": base.g.map(pt.provincie), "date": base.date, "delegate": 1,
                         "president": base.president.astype(int), "RAA_nr": base.g.map(pt.RAA_nr),
                         "split": base.split.astype(int)})
     nameless = sorted(set(out.loc[out.delegate_name.isna() | (out.delegate_name.astype(str).str.strip() == ""), "id"]))

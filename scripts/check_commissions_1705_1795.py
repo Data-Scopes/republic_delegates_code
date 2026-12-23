@@ -244,7 +244,7 @@ def build_commissions(
 
 def release_checks(comm: pd.DataFrame) -> pd.DataFrame:
     att = pd.DataFrame(json.load(open(ATT)))
-    att["year"] = pd.to_datetime(att.date, unit="ms").dt.year
+    att["year"] = (pd.to_datetime(att.date, unit="ms") if pd.api.types.is_numeric_dtype(att.date) else pd.to_datetime(att.date)).dt.year   # ms (old releases) or ISO
     delg = pd.DataFrame(json.load(open(DEL))).set_index("id")
     att["raa_nr"] = att.id.map(delg.RAA_nr)
     att["delegate_name"] = att.id.map(delg.delegate_name)

@@ -19,7 +19,7 @@ RC6 = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
 
 def load(path: Path, table: pd.DataFrame) -> pd.DataFrame:
     a = pd.read_json(path)
-    a["day"] = pd.to_datetime(a.date, unit="ms")
+    a["day"] = pd.to_datetime(a.date, unit="ms") if pd.api.types.is_numeric_dtype(a.date) else pd.to_datetime(a.date)   # ms (old releases) or ISO
     y = a.day.dt.year
     b, d = (pd.to_numeric(a.id.map(table[c]), errors="coerce") for c in ("birth_year", "death_year"))
     a["bad"] = ((y - b) < 18) | (y > d)

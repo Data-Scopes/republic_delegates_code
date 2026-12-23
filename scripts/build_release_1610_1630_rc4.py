@@ -50,7 +50,7 @@ def main() -> None:
         has = rid in person.index
         p = person.loc[rid] if has else None
         rows.append({"id": r.unified_id,
-                     "delegate_name": " ".join(str(p["name"]).split()) if has else r.NAAM,
+                     "delegate_name": " ".join(str(p["name"] if has else r.NAAM).split()) if (has or isinstance(r.NAAM, str)) else r.NAAM,
                      "provincie": r.PROV,
                      "birth_year": year_or_q(p["b"]) if has else "?",
                      "death_year": year_or_q(p["d"]) if has else "?",

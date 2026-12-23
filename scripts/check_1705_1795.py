@@ -58,7 +58,7 @@ def main() -> None:
     pat = pd.read_parquet(PAT).drop_duplicates("cons_id_str").set_index("cons_id_str")
     rd = pd.DataFrame(json.load(open(REL_D))).set_index("id")
     ra = pd.read_json(REL_A)
-    ra["date"] = pd.to_datetime(ra.date, unit="ms").dt.strftime("%Y-%m-%d")
+    ra["date"] = (pd.to_datetime(ra.date, unit="ms") if pd.api.types.is_numeric_dtype(ra.date) else pd.to_datetime(ra.date)).dt.strftime("%Y-%m-%d")   # ms (old releases) or ISO
     for t in (r6, r7):
         t["date"] = pd.to_datetime(dict(year=t.j, month=t.m, day=t.d), errors="coerce").dt.strftime("%Y-%m-%d")
     corr = json.load(open(CORR)) if CORR.exists() else {}
