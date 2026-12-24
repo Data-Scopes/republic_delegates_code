@@ -129,7 +129,7 @@ def main() -> None:
 
 **Source.** The attendance lists at the head of each day's resolutions. For 1610–1625 they were transcribed
 name by name from the digitised volumes of the printed edition: N. Japikse et al., *Resolutiën der
-Staten-Generaal 1576–1625* (Den Haag: Nijhoff, 1915–1994; Rijks Geschiedkundige Publicatiën), which are online. For 1626–1630 they come from the XML files of the
+Staten-Generaal 1576–1625* (Den Haag: Nijhoff, 1915–1994; Rijks Geschiedkundige Publicatiën), digitised at https://resources.huygens.knaw.nl/retroboeken/statengeneraal. For 1626–1630 they come from the XML files of the
 separate online edition of the resolutions for those years. Each name keeps the province under which it is
 listed. Only the ordinary delegates are named in the lists: extraordinary delegates whose names the lists
 do not give, the stadholder and the griffier are not included.

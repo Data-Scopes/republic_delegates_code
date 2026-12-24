@@ -2,7 +2,7 @@
 
 Code that builds the attendance releases of the delegates to the States General of the Dutch Republic
 (1705–1795, and the 1610–1630 track), and the tools used to review them. The data itself is published on
-Zenodo: <!-- DOI --> (release 2026-12-23).
+Zenodo: [10.5281/zenodo.25599630](https://doi.org/10.5281/zenodo.25599630) (release 1.0, 2026-12-23; code at tag `v20261223`). Changes after 1.0 are on `main` and go into the next version.
 
 This repository holds code and documentation only. The release files (attendance and delegate JSON, G
 numbers, correction logs) are on Zenodo; the release notes there describe what each release changed.
