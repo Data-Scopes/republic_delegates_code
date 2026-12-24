@@ -37,6 +37,7 @@ def year_or_q(v):
 
 
 NN = "N.N."   # RAA_nr of the delegate the edition names N.N. (user, 2026-12-24)
+NN_NAME = "N.N. (placeholder: not identified; may be several men)"
 PROV_SPELLING = {"Overijsel": "Overijssel"}   # one delegate in rc4 (2026-12-24)
 
 
@@ -61,6 +62,9 @@ def main() -> None:
                      "birth_year": year_or_q(p["b"]) if has else "?",
                      "death_year": year_or_q(p["d"]) if has else "?",
                      "RAA_nr": (int(rid) if rid.isdigit() else rid) if rid else None})
+    for r in rows:   # one id for every N.N.: a placeholder, not one person (user, 2026-12-24)
+        if r["RAA_nr"] == NN:
+            r["delegate_name"] = NN_NAME
     by_g = {r["id"]: r for r in rows}
     present = set(att.unified_id)
     in_table = len(rows)
@@ -84,6 +88,10 @@ def main() -> None:
         "delegates_without_raa_person": sum(r["RAA_nr"] is None for r in rows),
         "delegates_nn": sum(r["RAA_nr"] == NN for r in rows),
         "rows_nn": int(sum(by_g[g]["RAA_nr"] == NN for g in a.unified_id)),
+        "nn_id": next((r["id"] for r in rows if r["RAA_nr"] == NN), None),
+        "nn_provinces": ", ".join(sorted({by_g[g]["provincie"] for g in a.unified_id if by_g[g]["RAA_nr"] == NN})),
+        "nn_first": a.loc[a.unified_id.map(lambda g: by_g[g]["RAA_nr"] == NN), "date"].min(),
+        "nn_last": a.loc[a.unified_id.map(lambda g: by_g[g]["RAA_nr"] == NN), "date"].max(),
         "delegates_with_republic_add_id": sum(str(r["RAA_nr"]).startswith("republic_add_") for r in rows),
         "attendance_rows": len(out),
         "rows_without_raa_person": int(sum(by_g[g]["RAA_nr"] is None for g in a.unified_id)),
@@ -130,8 +138,14 @@ do not give, the stadholder and the griffier are not included.
 (RAA), checked against the general index of the RGP edition (volumes 1–7, 1610–1625, with the months in which
 each delegate attended) and reviewed by hand. {stats['delegates_with_republic_add_id']} delegates who are not in the RAA have a
 project identifier (`republic_add_…`); {stats['delegates_without_raa_person']} written names are not yet linked to a person
-(`RAA_nr` null; {stats['rows_without_raa_person']} attendances). {stats['delegates_nn']} delegate is "N.N." as in the edition: a delegate
-the editors did not identify (`RAA_nr` "N.N."; {stats['rows_nn']} attendances).
+(`RAA_nr` null; {stats['rows_without_raa_person']} attendances). Delegates the edition names "N.N." are kept under
+one placeholder (see the note below).
+
+**Note: N.N. is a placeholder, not a person.** Where the edition names a delegate "N.N.", its editors did not
+identify him. All such attendances ({stats['rows_nn']}, for {stats['nn_provinces']}, {stats['nn_first']} – {stats['nn_last']}) share one identifier,
+`{stats['nn_id']}`, with `RAA_nr` "N.N." and the name "{NN_NAME}". They may belong to
+several men. The placeholder keeps each day's attendance complete; to count persons, leave out `RAA_nr` "N.N.".
+The {stats['delegates']} delegates in the delegates file therefore include this placeholder.
 
 **Files.**
 - `attendance_1610_1630_{DATE}.json`: one record per delegate per sitting day: `id` (persistent delegate
