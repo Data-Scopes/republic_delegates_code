@@ -128,8 +128,8 @@ def main() -> None:
 {stats['median_delegates_per_day']:.0f} delegates per day.
 
 **Source.** The attendance lists at the head of each day's resolutions. For 1610–1625 they were transcribed
-name by name from the digitised volumes of the printed edition of the Resolutiën der Staten-Generaal (Rijks
-Geschiedkundige Publicatiën, Nieuwe reeks), which are online. For 1626–1630 they come from the XML files of the
+name by name from the digitised volumes of the printed edition: N. Japikse et al., *Resolutiën der
+Staten-Generaal 1576–1625* (Den Haag: Nijhoff, 1915–1994; Rijks Geschiedkundige Publicatiën), which are online. For 1626–1630 they come from the XML files of the
 separate online edition of the resolutions for those years. Each name keeps the province under which it is
 listed. Only the ordinary delegates are named in the lists: extraordinary delegates whose names the lists
 do not give, the stadholder and the griffier are not included.
@@ -169,6 +169,16 @@ in the data; {stats['days_with_two_presidents']} days have two ({two}).
   combine two men of one family (for instance Brederode, Teylingen, Aylva) and are not yet resolved.
 - The attendance for 1705–1795 is published as a separate set; the two periods come from different sources and
   were processed separately.
+
+**Acknowledgements.** The attendance lists for 1610–1625 were transcribed by Art-Jan de Kwant as a research assistant
+at the Huygens Institute (2018), supervised by Ida Nijenhuis and Rik Hoekstra. We thank the research assistants who worked on the indexes of the edition.
+The attendance lists for 1626–1630 come from the online edition *Besluiten Staten-Generaal 1626–1630* (Huygens
+ING, https://resources.huygens.knaw.nl/BesluitenStaten-generaal1626-1651). As its colophon records, the research
+and editing of the resolution registers were the final responsibility of I.J.A. Nijenhuis, with P.L.R. De Cauwer,
+W. Gijsbers, M. Hell, C.O. van der Meij and J.E. Schooneveld as researchers and A.J. Buijs and H.J.M. van Dapperen
+as research assistants; the input application was built by Infrae Rotterdam to a design by F.G. Hoekstra, and the
+web application by J.-W. Kolman (Infrae/ING). The programme was funded by NWO ("Oorlog en samenleving in de
+Gouden Eeuw").
 
 ## Build
 
