@@ -65,4 +65,4 @@ models, among them Claude by Anthropic). All editorial decisions were made and c
 ## Licence
 
 The code is licensed under the European Union Public Licence v. 1.2 (EUPL-1.2); see `LICENSE`. The data
-releases on Zenodo carry their own licence.
+(Zenodo, DOI [10.5281/zenodo.25599630](https://doi.org/10.5281/zenodo.25599630)) is licensed under CC BY 4.0.
