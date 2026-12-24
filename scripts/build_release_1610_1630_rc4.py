@@ -180,6 +180,10 @@ as research assistants; the input application was built by Infrae Rotterdam to a
 web application by J.-W. Kolman (Infrae/ING). The programme was funded by NWO ("Oorlog en samenleving in de
 Gouden Eeuw").
 
+**AI assistance.** Code, documentation and parts of the review were developed with the help of AI assistants
+(large language models, among them Claude by Anthropic). All editorial decisions were made and checked by the
+editor.
+
 ## Build
 
 Canonical since 2026-12-21 as the 1610–1630 part of `release/final_release_20261221` (copied there under the old

@@ -57,6 +57,11 @@ scripts take the paths as options. The code documents exactly how each release w
 
 The tests use small fixtures and run without the inputs.
 
+## AI assistance
+
+Code, documentation and parts of the review were developed with the help of AI assistants (large language
+models, among them Claude by Anthropic). All editorial decisions were made and checked by the editor.
+
 ## Licence
 
 The code is licensed under the European Union Public Licence v. 1.2 (EUPL-1.2); see `LICENSE`. The data
