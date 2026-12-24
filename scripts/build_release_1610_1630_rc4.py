@@ -36,6 +36,9 @@ def year_or_q(v):
     return int(n) if pd.notna(n) else "?"
 
 
+PROV_SPELLING = {"Overijsel": "Overijssel"}   # one delegate in rc4 (2026-12-24)
+
+
 def main() -> None:
     dl = pd.read_parquet(C / "delegates_1610_1630_v1.0-rc4.parquet")
     att = pd.read_parquet(C / "attendance_long_1610_1630_v1.0-rc4.parquet")
@@ -46,12 +49,12 @@ def main() -> None:
 
     rows = []
     for r in dl.itertuples():
-        rid = str(r.matched_id or "").removesuffix(".0")
+        rid = "" if pd.isna(r.matched_id) else str(r.matched_id or "").removesuffix(".0")   # NaN: no person (N.N.)
         has = rid in person.index
         p = person.loc[rid] if has else None
         rows.append({"id": r.unified_id,
                      "delegate_name": " ".join(str(p["name"] if has else r.NAAM).split()) if (has or isinstance(r.NAAM, str)) else r.NAAM,
-                     "provincie": r.PROV,
+                     "provincie": PROV_SPELLING.get(r.PROV, r.PROV),
                      "birth_year": year_or_q(p["b"]) if has else "?",
                      "death_year": year_or_q(p["d"]) if has else "?",
                      "RAA_nr": (int(rid) if rid.isdigit() else rid) if rid else None})
@@ -84,6 +87,10 @@ def main() -> None:
         "president_rows": int(a.is_president.sum()),
         "days_without_president": int((pres_per_day == 0).sum()),
         "days_with_two_presidents": int((pres_per_day > 1).sum()),
+        "dates_with_two_presidents": sorted(pres_per_day[pres_per_day > 1].index),
+        "delegates_birth_year_known": sum(isinstance(r["birth_year"], int) for r in rows),
+        "delegates_death_year_known": sum(isinstance(r["death_year"], int) for r in rows),
+        "median_delegates_per_day": float(a.groupby("date").size().median()),
         "rows_under_18_or_dead": int(imp.sum()),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
@@ -97,7 +104,52 @@ def main() -> None:
     json.dump(rows, open(OUT / f"delegates_1610_1630_{DATE}.json", "w"),
               ensure_ascii=False, allow_nan=False)
     json.dump(stats, open(OUT / "build_stats.json", "w"), ensure_ascii=False, indent=1)
+    two = ", ".join(stats["dates_with_two_presidents"])
     (OUT / "RELEASE_NOTES.md").write_text(f"""# release_{DATE}_1610_1630_rc4 (1610–1630)
+
+## About this release
+
+**What it is.** Who attended the daily sittings of the States General of the Dutch Republic from
+{stats['first_date']} to {stats['last_date']}, and who presided: one record per delegate per sitting day.
+{stats['sitting_days']:,} sitting days, {stats['attendance_rows']:,} attendances, {stats['delegates']} delegates; a median of
+{stats['median_delegates_per_day']:.0f} delegates per day.
+
+**Source.** The attendance lists at the head of each day's resolutions. For 1610–1625 they were transcribed
+name by name from the digitised volumes of the printed edition of the Resolutiën der Staten-Generaal (Rijks
+Geschiedkundige Publicatiën, Nieuwe reeks), which are online. For 1626–1630 they come from the XML files of the
+separate online edition of the resolutions for those years. Each name keeps the province under which it is
+listed. Only the ordinary delegates are named in the lists: extraordinary delegates whose names the lists
+do not give, the stadholder and the griffier are not included.
+
+**Who is who.** Each written name was linked to a person in the Repertorium van ambtsdragers en ambtenaren
+(RAA), checked against the general index of the RGP edition (volumes 1–7, 1610–1625, with the months in which
+each delegate attended) and reviewed by hand. {stats['delegates_with_republic_add_id']} delegates who are not in the RAA have a
+project identifier (`republic_add_…`); {stats['delegates_without_raa_person']} written names are not yet linked to a person
+(`RAA_nr` null; {stats['rows_without_raa_person']} attendances).
+
+**Files.**
+- `attendance_1610_1630_{DATE}.json`: one record per delegate per sitting day: `id` (persistent delegate
+  identifier), `delegate_name`, `birth_year`, `death_year`, `provincie`, `date` (`YYYY-MM-DD`), `delegate` (1),
+  `president` (1 if he presided that day, else 0), `RAA_nr` (RAA person number, `republic_add_…`, or null).
+- `delegates_1610_1630_{DATE}.json`: each delegate once with the same personal details; only delegates who
+  attended.
+- `build_stats.json`: the counts below, as computed by the build.
+
+**Names and life years.** `delegate_name` is the RAA's full name where the delegate is linked to an RAA person,
+otherwise the name as written in the lists. Life years come from the RAA ("?" when unknown): birth year known for
+{stats['delegates_birth_year_known']} and death year for {stats['delegates_death_year_known']} of the {stats['delegates']} delegates. No attendance falls before age 18 or after death.
+
+**Presidents.** As a rule one delegate presides each day. {stats['days_without_president']} sitting days have no president
+in the data; {stats['days_with_two_presidents']} days have two ({two}).
+
+**Choices and known limits.**
+- An afternoon sitting (post prandium) is folded into its day: one record per delegate per day.
+- For about twenty identifiers the RGP index gives different first names in different years; these may still
+  combine two men of one family (for instance Brederode, Teylingen, Aylva) and are not yet resolved.
+- The attendance for 1705–1795 is published as a separate set; the two periods come from different sources and
+  were processed separately.
+
+## Build
 
 Canonical since 2026-12-21 as the 1610–1630 part of `release/final_release_20261221` (copied there under the old
 file names). It replaces the JSON of `final_release_20260701`, which came from the broken rc1 run (names and life years of other persons, e.g. G02000 "Wittensz", born 1728).
