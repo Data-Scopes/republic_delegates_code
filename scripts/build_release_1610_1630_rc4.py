@@ -36,6 +36,7 @@ def year_or_q(v):
     return int(n) if pd.notna(n) else "?"
 
 
+NN = "N.N."   # RAA_nr of the delegate the edition names N.N. (user, 2026-12-24)
 PROV_SPELLING = {"Overijsel": "Overijssel"}   # one delegate in rc4 (2026-12-24)
 
 
@@ -49,7 +50,9 @@ def main() -> None:
 
     rows = []
     for r in dl.itertuples():
-        rid = "" if pd.isna(r.matched_id) else str(r.matched_id or "").removesuffix(".0")   # NaN: no person (N.N.)
+        rid = "" if pd.isna(r.matched_id) else str(r.matched_id or "").removesuffix(".0")
+        if not rid and isinstance(r.NAAM, str) and r.NAAM.strip().startswith("N.N."):
+            rid = NN   # a delegate the editors of the edition did not identify: an answer, not a missing link
         has = rid in person.index
         p = person.loc[rid] if has else None
         rows.append({"id": r.unified_id,
@@ -79,6 +82,8 @@ def main() -> None:
         "delegates": len(rows),
         "delegates_dropped_without_attendance": in_table - len(rows),
         "delegates_without_raa_person": sum(r["RAA_nr"] is None for r in rows),
+        "delegates_nn": sum(r["RAA_nr"] == NN for r in rows),
+        "rows_nn": int(sum(by_g[g]["RAA_nr"] == NN for g in a.unified_id)),
         "delegates_with_republic_add_id": sum(str(r["RAA_nr"]).startswith("republic_add_") for r in rows),
         "attendance_rows": len(out),
         "rows_without_raa_person": int(sum(by_g[g]["RAA_nr"] is None for g in a.unified_id)),
@@ -125,12 +130,14 @@ do not give, the stadholder and the griffier are not included.
 (RAA), checked against the general index of the RGP edition (volumes 1–7, 1610–1625, with the months in which
 each delegate attended) and reviewed by hand. {stats['delegates_with_republic_add_id']} delegates who are not in the RAA have a
 project identifier (`republic_add_…`); {stats['delegates_without_raa_person']} written names are not yet linked to a person
-(`RAA_nr` null; {stats['rows_without_raa_person']} attendances).
+(`RAA_nr` null; {stats['rows_without_raa_person']} attendances). {stats['delegates_nn']} delegate is "N.N." as in the edition: a delegate
+the editors did not identify (`RAA_nr` "N.N."; {stats['rows_nn']} attendances).
 
 **Files.**
 - `attendance_1610_1630_{DATE}.json`: one record per delegate per sitting day: `id` (persistent delegate
   identifier), `delegate_name`, `birth_year`, `death_year`, `provincie`, `date` (`YYYY-MM-DD`), `delegate` (1),
-  `president` (1 if he presided that day, else 0), `RAA_nr` (RAA person number, `republic_add_…`, or null).
+  `president` (1 if he presided that day, else 0), `RAA_nr` (RAA person number, `republic_add_…`, "N.N.",
+  or null).
 - `delegates_1610_1630_{DATE}.json`: each delegate once with the same personal details; only delegates who
   attended.
 - `build_stats.json`: the counts below, as computed by the build.
