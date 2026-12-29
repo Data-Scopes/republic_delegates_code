@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ingest delegate-qa baked occurrences into consolidated ``attendance_long``.
 
-Reads the worksheet's ``delegates_18ee_w_correcties_baked.parquet``,
+Reads ``<worksheet>/delegates_18ee_w_correcties_baked.parquet``,
 diffs against the current consolidated parquet (default rc6), writes a versioned
 successor and a move log with **appointment evidence** where RAA ids match
 ``1705_1795/commissions/appointments_1705_1795.csv``.

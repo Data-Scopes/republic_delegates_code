@@ -13,7 +13,10 @@ Steps:
    Rows whose id is in ``NO_PERSON_IDS`` are dropped: -20 marks the ZEx attendance ("prince van orange en
    nassau"), which is no delegate and gets no G number (user, 2026-12-22). The ids stay in the bake for rebuilds.
 1. **G per rc6 person** through ``g_number_assignment`` (cons_id_str → g_id). rc6 persons without a G (those rc7
-   had replaced) get new G numbers after the highest one (``source = rc6_person``); their delegate-table row comes
+   had replaced) take the G number release 1.0 gave them (``--frozen-release``, a fixed register: published
+   numbers never move and are never given to another man; the build fails if one would be); only ids 1.0 had no
+   number for get new ones, after 1.0's highest (``source = rc6_person``). 1.0 numbers with attendance that this
+   build no longer uses go to ``retired_g_numbers.json`` with the G number now used for that man. Their delegate-table row comes
    from rc6's person columns. Men the bake has no person columns for (a correction brought them in) get name,
    life years and province from the RAA (``raa_details``); ``republic_add_*`` ids the name their source rows give
    and the province of the identical name in the worksheet's ``new_delegates.json``. The build fails on a
@@ -31,7 +34,8 @@ Steps:
    such a copy (filter on it to count without splits).
 
 Writes ``release/release_<DATE>_rc6/``: attendance and delegates JSON (the old release's layout),
-``g_number_assignment.json`` (old + new), ``build_stats.json``, ``RELEASE_NOTES.md``. MANIFEST is not changed.
+``g_number_assignment.json`` (1.0's register + new), ``new_g_numbers.json`` (minted in this build),
+``retired_g_numbers.json``, ``build_stats.json``, ``RELEASE_NOTES.md``. MANIFEST is not changed.
 """
 from __future__ import annotations
 
@@ -45,7 +49,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 import sys  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from local_paths import local_path  # noqa: E402
+from local_paths import local_path, portable  # noqa: E402
 RC6_DEFAULT = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
 OLD = ROOT / "release/final_release_20260701"
 GNUM = ROOT / "release/1705_1795/release_20260701/g_number_assignment.json"
@@ -54,6 +58,7 @@ PRES_OPS = OLD / "president_18c_20260701.ops.parquet"
 IDENT = OLD / "identity_g_id_patch.json"
 REVERSALS = ROOT / "1705_1795/corrections/obvious_review_reversals.csv"
 DATE_DEFAULT = "20261221"
+FROZEN_DEFAULT = ROOT / "release/release_20261223_1705_1795"   # release 1.0 (DOI 10.5281/zenodo.25599630)
 
 
 def year_or_q(v):
@@ -87,12 +92,55 @@ def province_in_name(inst_name) -> str | None:
     return None
 
 
-def raa_details(ids: list[str], extab: Path = EXTAB) -> dict[str, dict]:
+ABBRD = local_path("worksheet") / "abbrd.parquet"
+
+
+def merged_ids() -> dict[str, str]:
+    """Ids merged into another: the worksheet's ``remappings.json`` and the 1705–1795 RAA doubles
+    (``raa_aliases/raa_doubles.csv``), chains resolved. Used only to name the successor of a retired G number."""
+    m: dict[str, str] = {}
+    rp = local_path("worksheet") / "remappings.json"
+    if rp.exists():
+        for e in json.loads(rp.read_text()):
+            m[str(e["from_id"])] = str(e["to_id"])
+    dp = ROOT / "raa_aliases/raa_doubles.csv"
+    if dp.exists():
+        d = pd.read_csv(dp, dtype=str)
+        m |= dict(zip(d[d.period == "1705_1795"].alias_id, d[d.period == "1705_1795"].canonical_id))
+    for k in list(m):
+        seen = {k}
+        while m[k] in m and m[k] not in seen:
+            seen.add(m[k]); m[k] = m[m[k]]
+    return m
+
+
+def frisian_aliases(abbrd: Path = ABBRD) -> dict[str, str]:
+    """Frisian double RAA ids: the low id -> the 20000+ id of the same person. Two numbers for one man (database
+    conversion), the high record the improved one (user, 2026-12-27): an alias, not a merge of persons. Frisians
+    only. Pairs from abbrd, which keeps each record's origin: ``divperioden_N`` (low id) and
+    ``republiek_friezen_N`` (high id) with the same N are one regent (1,022 pairs; all with the same name and life
+    years in the RAA, 2026-12-27). Low ids are still used here and there in the data (user)."""
+    a = pd.read_parquet(abbrd, columns=["id_latest", "id_regent_orig"]).drop_duplicates()
+    m = a.id_regent_orig.astype(str).str.extract(r"^(divperioden|republiek_friezen)_(\d+)$")
+    a = a.assign(db=m[0], n=m[1]).dropna(subset=["db"])
+    lo = a[a.db == "divperioden"].groupby("n").id_latest.agg(set)
+    hi = a[a.db == "republiek_friezen"].groupby("n").id_latest.agg(set)
+    return {str(next(iter(lo[n]))): str(next(iter(hi[n]))) for n in lo.index.intersection(hi.index)
+            if len(lo[n]) == 1 and len(hi[n]) == 1}
+
+
+def raa_details(ids: list[str], extab: Path = EXTAB, also: dict[str, list[str]] | None = None) -> dict[str, dict]:
     """Name, life years and province from the RAA (``extab.pkl``) for persons the bake has no person columns for:
     men a correction brought in straight from the RAA (found 2026-12-23: 85 ids, ~9,000 rows without a name).
     Life years only where the RAA has them (no hypothetical life). Province: the man's States General terms;
-    otherwise the most frequent province among all his appointments; otherwise none."""
+    otherwise the most frequent province among all his appointments; otherwise none. ``also``: further RAA ids of
+    the same man (Frisian low ids) whose appointments count too; name and life years from the id itself.
+    Since 2026-12-27 used for every new G number in the RAA, not only when the bake has no person columns: after a
+    correction those columns still describe the row's first man (Verbrugge for Faber van Riemsdijk, Sloet tot de
+    Hare for Bergsma)."""
+    also = also or {}
     want = {int(i) for i in ids if str(i).isdigit()}
+    extra = {int(j) for i in want for j in also.get(str(i), []) if str(j).isdigit()}
     if not want:
         return {}
     x = pd.read_pickle(extab)
@@ -102,7 +150,7 @@ def raa_details(ids: list[str], extab: Path = EXTAB) -> dict[str, dict]:
     prov = x["provincie"].set_index("id")["naam"]
     gew = x["gewest"].set_index("id")["naam"]
     a = x["aanstelling"]
-    a = a[a["persoon_id"].isin(want)].copy()
+    a = a[a["persoon_id"].isin(want | extra)].copy()
 
     def where(t) -> str | None:
         v = gew.get(t.gewest_id) if pd.notna(t.gewest_id) else (prov.get(t.provincie_id) if pd.notna(t.provincie_id) else None)
@@ -116,7 +164,7 @@ def raa_details(ids: list[str], extab: Path = EXTAB) -> dict[str, dict]:
         r = p.loc[i]
         name = ", ".join(s for s in [str(r["geslachtsnaam"] or "").strip(),
                                      " ".join(str(v).strip() for v in [r["voornaam"], r["tussenvoegsel"]] if v and pd.notna(v))] if s)
-        mine = a[a["persoon_id"] == i]
+        mine = a[a["persoon_id"].isin([i] + [int(j) for j in also.get(str(i), []) if str(j).isdigit()])]
         pv = mine.loc[mine["instelling_id"].isin(sg), "pv"].dropna()
         if pv.empty:
             pv = mine["pv"].dropna()
@@ -145,7 +193,7 @@ def apply_splits(r6: pd.DataFrame, path: Path | None) -> tuple[pd.DataFrame, dic
     not used: its keys point to the wrong rows (docs/BUILD_FROM_SOURCE_1705_1795.md)."""
     r6 = r6.copy()
     r6["split_part"] = 0
-    st = {"file": str(path) if path else None, "entries": 0, "rows_split": 0, "right_rows_added": 0,
+    st = {"file": portable(path) if path else None, "entries": 0, "rows_split": 0, "right_rows_added": 0,
           "entries_without_row": 0, "left_changed": 0}
     if not path:
         return r6, st
@@ -186,6 +234,8 @@ def main() -> None:
                          "src_row -> {left_id, right_id}; default none")
     ap.add_argument("--new-delegates", default=str(local_path("worksheet") / "new_delegates.json"),
                     help="the worksheet's added persons (province by identical name for republic_add_* ids)")
+    ap.add_argument("--frozen-release", type=Path, default=FROZEN_DEFAULT,
+                    help="published release whose G numbers are fixed (default: release 1.0)")
     args = ap.parse_args()
     DATE = args.date
     OUT = args.out or ROOT / "release" / f"release_{DATE}_rc6"
@@ -213,15 +263,44 @@ def main() -> None:
     c2g = {str(g["cons_id_str"]): g["g_id"] for g in gnum}
     persons = pd.DataFrame(json.load(open(OLD / "delegates_1705_1795_20260701.json")))
 
-    # 1. new G numbers for rc6 persons without one
+    # 0. Frisian double RAA ids: rows of the low id go to the high id (one man, two numbers). The high id keeps its
+    # own G number; if it has none, it takes the low id's, and that person row gets the high id's RAA details.
+    alias = frisian_aliases()
+    low_in = sorted(set(r6.cons) & set(alias))
+    retarget = {}
+    for lo in low_in:
+        hi = alias[lo]
+        if hi not in c2g and lo in c2g:
+            c2g[hi] = c2g[lo]
+            retarget[c2g[lo]] = hi
+    moved = int(r6.cons.isin(low_in).sum())
+    r6["cons"] = r6.cons.map(lambda c: alias.get(c, c))
+    low_of = {}
+    for lo, hi in alias.items():
+        low_of.setdefault(hi, []).append(lo)
+    if retarget:
+        det = raa_details(sorted(set(retarget.values())), also=low_of)
+        for g, hi in retarget.items():
+            ix = persons.index[persons.id == g]
+            for k, v in (det.get(hi, {}) | {"RAA_nr": raa_nr(hi)}).items():
+                persons.loc[ix, k] = v
+    stats["frisian_aliases"] = {"pairs_in_raa": len(alias), "low_ids_in_rows": len(low_in),
+                                "rows_moved_to_high_id": moved,
+                                "g_numbers_retargeted_to_high_id": len(retarget)}
+
+    # 1. G numbers for rc6 persons without one: release 1.0's number if it gave one, else a new one after its highest
+    frozen = json.load(open(args.frozen_release / "g_number_assignment.json"))
+    f_c2g = {str(g["cons_id_str"]): g["g_id"] for g in frozen}
+    f_g2c = {g["g_id"]: str(g["cons_id_str"]) for g in frozen}
     missing = sorted(set(r6.cons) - set(c2g), key=lambda c: (not c.isdigit(), int(c) if c.isdigit() else 0, c))
-    top = max(int(g["g_id"][1:]) for g in gnum)
+    top = max(int(g["g_id"][1:]) for g in frozen + gnum)
+    minted = 0
     new_g = []
     first = r6.drop_duplicates("cons").set_index("cons")
     # persons the bake has no person columns for (they came in through a correction): RAA details; for ids not
     # in the RAA (republic_add_*), the name the source rows give most often, no life years, no province
     empty = [c for c in missing if pd.isna(first.at[c, "fullname"])]
-    raa = raa_details(empty)
+    raa = raa_details(missing, also=low_of)   # every new G in the RAA: the bake's person columns may be stale
     src_name = (r6[r6.cons.isin(empty)].groupby("cons")["delegate_name"]
                 .agg(lambda s: s.dropna().value_counts().index[0] if s.notna().any() else None))
     nd_p = Path(args.new_delegates) if args.new_delegates else None
@@ -231,10 +310,14 @@ def main() -> None:
             if d.get("fullname") and d.get("provincie"):
                 nd_prov.setdefault(" ".join(str(d["fullname"]).split()), set()).add(d["provincie"])
     filled = {"from_raa": 0, "from_source_name": 0, "province_from_new_delegates": 0, "without_province": []}
-    for i, c in enumerate(missing, 1):
-        g = f"G{top + i:06d}"
+    for c in missing:
+        if c in f_c2g:
+            g = f_c2g[c]
+        else:
+            minted += 1
+            g = f"G{top + minted:06d}"
+            new_g.append({"cons_id_str": c, "g_id": g, "source": "rc6_person"})
         c2g[c] = g
-        new_g.append({"cons_id_str": c, "g_id": g, "source": "rc6_person"})
         p = first.loc[c]
         row = {"id": g, "delegate_name": p.fullname, "birth_year": year_or_q(p.birth_year),
                "death_year": year_or_q(p.death_year), "provincie": p.provincie, "RAA_nr": raa_nr(c)}
@@ -252,8 +335,13 @@ def main() -> None:
         persons.loc[len(persons)] = row
     stats["new_g_person_details"] = filled
     stats["new_g_numbers"] = len(new_g)
+    stats["g_numbers_from_frozen_release"] = len(missing) - len(new_g)
     stats["rows_of_new_g_persons"] = int(r6.cons.isin(missing).sum())
     r6["g"] = r6.cons.map(c2g)
+    # a published number stays with its man: same id, or the Frisian high id of 1.0's low id
+    used = r6.drop_duplicates("g").set_index("g").cons
+    moved_g = {g: (f_g2c[g], c) for g, c in used.items() if g in f_g2c and f_g2c[g] != c and alias.get(f_g2c[g]) != c}
+    assert not moved_g, f"release 1.0 G numbers on another id: {list(moved_g.items())[:5]} ({len(moved_g)})"
 
     # 2. one row per (G, date)
     grp = r6.groupby(["g", "date"])
@@ -339,8 +427,28 @@ def main() -> None:
     stats["delegates"] = int(keep.sum())
     stats["delegates_dropped_without_attendance"] = int((~keep).sum())
     persons = persons[keep]
+    # 1.0 numbers with attendance that this build does not use: which number the man has now
+    f_att = {d["id"] for d in json.load(open(next(args.frozen_release.glob("delegates_1705_1795_*.json"))))}
+    retired = []
+    merged = merged_ids()
+    for g in sorted(f_att - set(out.id)):
+        c = f_g2c.get(g)
+        succ = c2g.get(alias.get(c, c)) if c else None
+        succ = succ if succ in set(out.id) else None
+        via_merge = False
+        if succ is None and c in merged:   # the id was merged into another (remappings.json, RAA doubles)
+            m = c2g.get(alias.get(merged[c], merged[c]))
+            if m in set(out.id):
+                succ, via_merge = m, True
+        why = ("frisian_low_id" if c in alias else "frisian_high_id_uses_low_id_g" if c in low_of
+               else "merged_id" if via_merge else "no_rows" if succ is None else "other")
+        retired.append({"g_id": g, "cons_id_str": c, "successor_g_id": succ, "reason": why})
+    stats["retired_g_numbers"] = pd.Series([r["reason"] for r in retired]).value_counts().to_dict() if retired else {}
+    stats["frozen_release"] = str(args.frozen_release.relative_to(ROOT)) if args.frozen_release.is_relative_to(ROOT) \
+        else str(args.frozen_release)
     persons.to_json(OUT / f"delegates_1705_1795_{DATE}.json", orient="records", indent=2, force_ascii=False)
-    (OUT / "g_number_assignment.json").write_text(json.dumps(gnum + new_g, indent=2, ensure_ascii=False) + "\n")
+    (OUT / "g_number_assignment.json").write_text(json.dumps(frozen + new_g, indent=2, ensure_ascii=False) + "\n")
+    (OUT / "retired_g_numbers.json").write_text(json.dumps(retired, indent=2, ensure_ascii=False) + "\n")
     (OUT / "new_g_numbers.json").write_text(json.dumps(new_g, indent=2, ensure_ascii=False) + "\n")
     stats["built_on"] = DATE   # a date, not the clock: equal inputs give equal files
     (OUT / "build_stats.json").write_text(json.dumps(stats, indent=2) + "\n")

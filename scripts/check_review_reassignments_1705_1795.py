@@ -1,6 +1,6 @@
 """List the review reassignments (1705-1795) where the written form no longer fits the person.
 
-For each row, compare the attendance-list code's id (old release rows, 18thc_delegates.json in the old delegate files)
+For each row, compare the attendance-list code's id (old release rows, <old_delegates>/18thc_delegates.json)
 with the rc6 id (after the delegate-qa review), joined on day and character offsets. A row is flagged
 when the form fits the code's person (surname, lordship or a name word) and does not fit the review's
 person. Those are the rows where the scan says one name and the data another.

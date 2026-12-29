@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the 1610–1630 JSON release from rc4, in the layout of the old release's 1610–1630 JSON.
+"""Build the 1610–1630 JSON release from rc4 (or a later version: ``--version v1.0-rc5 [--date YYYYMMDD]``), in the layout of the old release's 1610–1630 JSON.
 
 The 1610–1630 JSON in ``final_release_20260701`` came from the broken rc1 run (names and life years of other
 persons, e.g. G02000 "Wittensz" born 1728). This replaces it with rc4: the finished RAA review, the index
@@ -18,6 +18,7 @@ Writes ``release/release_<DATE>_1610_1630_rc4/``: attendance and delegates JSON,
 """
 from __future__ import annotations
 
+import argparse
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,7 +32,26 @@ from local_paths import local_path  # noqa: E402
 C = ROOT / "1610_1630/consolidated"
 RAA = local_path("raa_abbrd")
 DATE = "20261221"
+VERSION = "v1.0-rc4"
 OUT = ROOT / "release" / f"release_{DATE}_1610_1630_rc4"
+BUILD_TEXT = {"v1.0-rc4": """Canonical since 2026-12-21 as the 1610–1630 part of `release/final_release_20261221` (copied there under the old
+file names). It replaces the JSON of `final_release_20260701`, which came from the broken rc1 run (names and life years of other persons, e.g. G02000 "Wittensz", born 1728).
+
+Built by `scripts/build_release_1610_1630_rc4.py` from rc4: the RAA numbers corrected by the RGP indexes
+(vols. 1–7) and the finished RAA review, split persons merged (`CHANGELOG.md`, `docs/INDEX_1610_1630.md`).""",
+              "v1.0-rc5": """For the next version; not yet canonical (rc4 is). Built by `scripts/build_release_1610_1630_rc4.py --version
+v1.0-rc5` from rc5: rc4 with seven Frisian delegates moved from their low RAA number to the 20000+ number of the
+same man (two numbers for one regent from the database conversion; the 20000+ record is the right one): Aylva,
+Aitzema, Dekema, Obbes, Donia, Eysinga and Lycklama, 1,231 attendances (`scripts/build_rc5_1610_1630.py`,
+`1610_1630/consolidated/raa_changes_1610_1630_v1.0-rc5.csv`, `raa_aliases/raa_doubles.csv`). Persons, attendances
+and G numbers are unchanged.""",
+              "v1.0-rc6": """The 1610–1630 part of release 1.1.0 (2026-12-29). Built by `scripts/build_release_1610_1630_rc4.py --version
+v1.0-rc6` from rc6: rc5 with the Schagen delegates reconciled (`scripts/build_rc6_1610_1630.py`,
+`1610_1630/consolidated/g_changes_1610_1630_v1.0-rc6.csv`). G02019 ("C.M. Schagen") held three men by the RGP
+index: its 1610–1614 rows go to Johan van Beyeren van Schagen (new G02393, RAA 20892), its row of 1624-03-19 to
+Cornelis Matthijsz. Schagen, burgemeester van Alkmaar (new G02394, RAA 14580), and its 1625 rows stay with Pieter
+Jansz. van Schagen (RAA 14966), whose 1626–1628 rows under G02355 merge into G02019 (split at the edition seam).
+G02355 is retired; 373 delegates, attendances unchanged in number."""}
 
 
 def year_or_q(v):
@@ -45,8 +65,19 @@ PROV_SPELLING = {"Overijsel": "Overijssel"}   # one delegate in rc4 (2026-12-24)
 
 
 def main() -> None:
-    dl = pd.read_parquet(C / "delegates_1610_1630_v1.0-rc4.parquet")
-    att = pd.read_parquet(C / "attendance_long_1610_1630_v1.0-rc4.parquet")
+    global DATE, VERSION, OUT
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--version", default=VERSION, choices=sorted(BUILD_TEXT))
+    ap.add_argument("--date", default=None, help="release date YYYYMMDD (default 20261221 for rc4, else today)")
+    args = ap.parse_args()
+    VERSION = args.version
+    DATE = args.date or ("20261221" if VERSION == "v1.0-rc4" else datetime.now().strftime("%Y%m%d"))
+    short = VERSION.removeprefix("v1.0-")
+    OUT = ROOT / "release" / f"release_{DATE}_1610_1630_{short}"
+    if VERSION != "v1.0-rc4" and OUT.exists():
+        raise SystemExit(f"{OUT} exists: not overwritten")
+    dl = pd.read_parquet(C / f"delegates_1610_1630_{VERSION}.parquet")
+    att = pd.read_parquet(C / f"attendance_long_1610_1630_{VERSION}.parquet")
     raa = pd.read_parquet(RAA)
     raa["id"] = raa.id_latest.astype(str)
     person = raa.groupby("id").agg(name=("fullname", "first"), b=("geboortejaar", "first"),
@@ -85,7 +116,7 @@ def main() -> None:
     imp = ((j - b) < 18) | (j > dd)
     pres_per_day = a.groupby("date").is_president.sum()
     stats = {
-        "source": "rc4 (1610_1630/consolidated/*_1610_1630_v1.0-rc4.*)",
+        "source": f"{short} (1610_1630/consolidated/*_1610_1630_{VERSION}.*)",
         "delegates": len(rows),
         "delegates_dropped_without_attendance": in_table - len(rows),
         "delegates_without_raa_person": sum(r["RAA_nr"] is None for r in rows),
@@ -121,7 +152,7 @@ def main() -> None:
               ensure_ascii=False, allow_nan=False)
     json.dump(stats, open(OUT / "build_stats.json", "w"), ensure_ascii=False, indent=1)
     two = ", ".join(stats["dates_with_two_presidents"])
-    (OUT / "RELEASE_NOTES.md").write_text(f"""# release_{DATE}_1610_1630_rc4 (1610–1630)
+    (OUT / "RELEASE_NOTES.md").write_text(f"""# release_{DATE}_1610_1630_{short} (1610–1630)
 
 ## About this release
 
@@ -189,11 +220,7 @@ editor.
 
 ## Build
 
-Canonical since 2026-12-21 as the 1610–1630 part of `release/final_release_20261221` (copied there under the old
-file names). It replaces the JSON of `final_release_20260701`, which came from the broken rc1 run (names and life years of other persons, e.g. G02000 "Wittensz", born 1728).
-
-Built by `scripts/build_release_1610_1630_rc4.py` from rc4: the RAA numbers corrected by the RGP indexes
-(vols. 1–7) and the finished RAA review, split persons merged (`CHANGELOG.md`, `docs/INDEX_1610_1630.md`).
+{BUILD_TEXT[VERSION]}
 
 Layout as the old 1610–1630 JSON: attendance rows `id, delegate_name, birth_year, death_year, provincie, date,
 delegate, president, RAA_nr`; delegates `id, delegate_name, provincie, birth_year, death_year, RAA_nr`.

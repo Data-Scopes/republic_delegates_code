@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 import unicodedata
 from collections import defaultdict
 from difflib import SequenceMatcher
@@ -50,11 +51,10 @@ from pathlib import Path
 import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.styles import Font
-import sys  # noqa: E402
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from local_paths import local_path  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 EXTAB = local_path("raa_extab")
 REMAP = local_path("worksheet") / "remappings.json"
 SG = re.compile(r"^Staten-Generaal der Verenigde")
@@ -143,6 +143,20 @@ def agreed_votes():
     return votes, len(x)
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from name_likeness import PART as _NL_PART, likeness as _likeness, low as _nl_low  # noqa: E402
+
+RULE_FIT = 0.85
+# SG appointments that make a man a delegate. Staff (griffier, commies, agent, advocaat-fiscaal, clerks,
+# translators, convoy officials) sat in the assembly by office, or served it, and are not named in the lists
+# (user, 2026-12-29: "fagel was griffier and in sg qualitate qua"). An appointment without a function counts.
+SG_DELEGATE_FUNCTIONS = {"gedeputeerde", "ordinaris gedeputeerde", "extraordinaris gedeputeerde", "representant"}
+
+
+def is_sg_delegate_function(name) -> bool:
+    return not isinstance(name, str) or not name.strip() or name.strip() in SG_DELEGATE_FUNCTIONS
+
+
 def fold(s) -> str:
     s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower()
     s = s.replace("ij", "y").replace("ae", "a").replace("uy", "ui").replace("gh", "g").replace("ck", "k")
@@ -162,7 +176,19 @@ def canonical(p: pd.DataFrame) -> dict[int, int]:
     out = {int(pid): fr[key(r)][0] for pid, r in p[p["divperioden"] == 1].iterrows() if len(fr.get(key(r), [])) == 1}
     if REMAP.exists():
         for m in json.loads(REMAP.read_text(encoding="utf-8")):
-            out[int(m["from_id"])] = int(m["to_id"])
+            if str(m["from_id"]).isdigit() and str(m["to_id"]).isdigit():   # RAA ids only (not republic_add_*)
+                out[int(m["from_id"])] = int(m["to_id"])
+    doubles = Path(__file__).resolve().parents[1] / "raa_aliases/raa_doubles.csv"
+    if doubles.exists():   # one man under two RAA ids (user, 2026-12-29)
+        for a_, c_ in pd.read_csv(doubles, usecols=["alias_id", "canonical_id"]).itertuples(index=False):
+            out[int(a_)] = int(c_)
+    # follow chains to their end: a Frisian low id -> its high id -> the canonical id of a double
+    for k in list(out):
+        seen, v = {k}, out[k]
+        while v in out and v not in seen:
+            seen.add(v)
+            v = out[v]
+        out[k] = v
     return out
 
 
@@ -324,9 +350,36 @@ class Raa:
         return {k for k in ks if len(k) >= 3}
 
     def name_fits(self, pid, form) -> bool:
+        """The form fits the person by the folded similarity (≥0.8), or by the counted spelling rules from RAA name
+        to written form (``name_likeness``, ≥0.85; user 2026-12-29). Each finds fits the other misses (aylua/Aylva
+        vs bogaert/Bogaard), so either suffices."""
         ks = self.keys(pid)
         ws = words(form)
-        return any(SequenceMatcher(None, w, k).ratio() >= 0.8 for w in ws + ["".join(ws)] for k in ks)
+        if any(SequenceMatcher(None, w, k).ratio() >= 0.8 for w in ws + ["".join(ws)] for k in ks):
+            return True
+        return self.name_fits_rules(pid, form) >= RULE_FIT
+
+    def raw_keys(self, pid) -> set[str]:
+        """Like keys(), unfolded (lowercase, no accents): the spelling rules work on the letters as written."""
+        r = self.person(pid)
+        if r is None:
+            return set()
+        g = [w for w in _nl_low(r["geslachtsnaam"]).split() if w not in _NL_PART]
+        ks = set(g) | {"".join(g)}
+        tv = r["tussenvoegsel"] if isinstance(r.get("tussenvoegsel"), str) else ""
+        ks.add("".join(_nl_low(tv + " " + str(r["geslachtsnaam"])).split()))   # particles written together: Optenoort
+        est = r["heerlijkheid"] if isinstance(r["heerlijkheid"], str) else ""
+        for e in re.split(r"\s*(?:,|;| en )\s*", est):
+            ks |= {w for w in _nl_low(e).split() if w not in _NL_PART}
+        return {k for k in ks if len(k) >= 3}
+
+    def name_fits_rules(self, pid, form) -> float:
+        """Best rule likeness between a word of the form (or the form joined) and the person's name keys."""
+        ks = self.raw_keys(pid)
+        allw = _nl_low(form).split()
+        ws = [w for w in allw if w not in _NL_PART]
+        cand = [w for w in ws + ["".join(ws), "".join(allw)] if len(w) >= 3]   # and the whole form: 'op ten noort'
+        return max((_likeness(w, k) for w in cand for k in ks), default=0.0)
 
     def career(self, pid) -> pd.DataFrame:
         """Every RAA term of the person: start, end, institution, function, province, sg (bool)."""

@@ -59,6 +59,21 @@ def summary(p: pd.DataFrame) -> dict:
             "cer_slips": slip.dist.sum() / slip.chars.sum(), "cer_all": p.dist.sum() / p.chars.sum()}
 
 
+def variants(p: pd.DataFrame) -> None:
+    """Different misread forms per man (forms that differ from his usual form), and by the man's number of rows."""
+    c = p[p.kind != "same"].groupby(["delegate_id", "f", "kind"]).size().rename("n").reset_index()
+    men = p.delegate_id.unique()
+    rows = p.groupby("delegate_id").size()
+    print(f"different misread forms: {len(c):,} (slip {(c.kind == 'slip').sum():,}, far {(c.kind == 'far').sum():,}); "
+          f"seen once {(c.n == 1).sum():,}, holding {c[c.n == 1].n.sum():,} of {c.n.sum():,} misread rows")
+    bins, lab = [-1, 0, 2, 5, 10, 20, 50, 10**6], ["0", "1-2", "3-5", "6-10", "11-20", "21-50", "51+"]
+    per = {k: (c if k == "all" else c[c.kind == k]).groupby("delegate_id").size().reindex(men, fill_value=0)
+           for k in ("all", "slip", "far")}
+    print(pd.DataFrame({k: pd.cut(v, bins, labels=lab).value_counts().reindex(lab) for k, v in per.items()}))
+    d = pd.DataFrame({"rows": rows, "forms": per["all"]})
+    print(d.groupby(pd.cut(d.rows, [19, 100, 250, 500, 1000, 10**7]), observed=True).forms.agg(["size", "median"]))
+
+
 LEN_BINS = [0, 4, 6, 8, 10, 12, 15, 20, 30, 10_000]
 LEN_LABELS = ["1-4", "5-6", "7-8", "9-10", "11-12", "13-15", "16-20", "21-30", "31+"]
 
@@ -99,6 +114,8 @@ def main() -> None:
         t = summary(g)
         print(f"  {dec}s {t['rows']:>7,}  {t['same'] / t['rows']:.1%}  {t['slip'] / t['rows']:.1%}  "
               f"{t['far'] / t['rows']:.1%}  {t['cer_slips']:.2%}")
+    print("misread forms")
+    variants(p)
     print("name lengths")
     lengths(raw)
 

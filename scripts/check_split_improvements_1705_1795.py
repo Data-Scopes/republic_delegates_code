@@ -7,7 +7,7 @@ Reads move blocks (from ingest ``delegate_qa_ingest_*_moves.csv`` or a before/af
 | tier | source | question |
 |------|--------|----------|
 | A | **appointments** | Does ``appointments_1705_1795.csv`` support the target RAA (commission in span, or namesake cut before first commission)? |
-| B | **unique delegates** | Is ``delegates_1700_1795_unique_20241108.json`` (old delegate files) consistent (single same-province/stem candidate fitting the span)? |
+| B | **unique delegates** | Is ``<old_delegates>/delegates_1700_1795_unique_20241108.json`` consistent (single same-province/stem candidate fitting the span)? |
 | C | **RAA** | Do RAA life years make the moved years *plausible* on ``to_id`` and *worse* on ``from_id``? |
 
 Writes ``1705_1795/corrections/split_improvement_checks.csv`` and

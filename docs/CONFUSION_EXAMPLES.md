@@ -96,7 +96,7 @@ who were all alive and in office in the same decades.
 The automatic identification often put the right family but the wrong generation. In the old 18th-century
 rows, **26,454 rows** were later corrected to another person of the same surname. Most are father and son,
 or grandfather and grandson. The cause is in the code: no year was passed to the matcher, so the first
-name variant in the table won.
+name variant in the table won (see `DATA_PAPER_FACTS.md`, "Why generations collapse").
 
 | first assigned to | corrected to | rows | years |
 |---|---|---|---|

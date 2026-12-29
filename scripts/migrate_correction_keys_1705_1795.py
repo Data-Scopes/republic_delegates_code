@@ -4,7 +4,7 @@
 # ///
 """Migrate the Delegate QA correction keys 1705–1795 from app row numbers to source row numbers.
 
-Why. Until 2026-12-22 the Delegate QA app (``streamlit_worksheet``) keyed its
+Why. Until 2026-12-22 the Delegate QA app (``<worksheet>``) keyed its
 corrections by the row's position in the merged table: the occurrences after its
 loader had dropped placeholders (-1/-20), null ids and, through a leftover numeric
 conversion, every ``republic_add_*`` id. That position ("app_row") shifts whenever the

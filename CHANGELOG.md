@@ -6,9 +6,39 @@ Versioning follows `v<major>.<minor>-rc<n>` (release candidates) or
 
 ---
 
+## 1.1.0 — 2026-12-29
+
+**Folder:** `release/v1.1.0/`. **Canonical** since 2026-12-29 (MANIFEST `canonical_final_release`, `canonical_version`, section `["v1.1.0"]`; `release/current`; user). 1630–1704 is not part of it: `[1630_1704]` keeps pointing at `final_release_20261229b`. Other projects name `final_release_20260701` paths in their own manifests and are not switched. First release under the version scheme:
+one MAJOR.MINOR.PATCH for the dataset, the step set by what happens to identifiers (user 2026-12-29; release
+1.0 = 1.0.0). Parts: `1610_1630/` from `release_20261229_1610_1630_rc6`, `1705_1795/` from the full build of
+2026-12-29 (`release/release_20261229_1705_1795/`; bake and independent rebuild agree on all 427,860 rows).
+1705–1795: 1,107 delegates, 426,215 rows, 20 new G numbers, 38 retired (`retired_g_numbers.json`, now also with
+successors for merged ids, reason `merged_id`); per-row correction logs in `corrections_1705_1795_v1.1.0.zip`.
+Details in `release/v1.1.0/RELEASE_NOTES.md`.
+
+---
+
+## final_release_20261229b — 2026-12-29
+
+**Canonical on 2026-12-29** until 1.1.0 (MANIFEST `canonical_final_release`, `release/current`; user 2026-12-29). `final_release_20261229`
+with the 1610–1630 JSON replaced by `release/release_20261229_1610_1630_rc6/` (Schagen reconciled: new G02393 and
+G02394, G02355 merged into G02019; 369 delegates, 89,935 rows). All other files unchanged. MANIFEST `[1610_1630]`
+points at the v1.0-rc6 parquet files. `final_release_20261229` stays as it was.
+
+---
+
+## final_release_20261229 — 2026-12-29
+
+**Canonical earlier on 2026-12-29** (then replaced by `final_release_20261229b`; user 2026-12-29). `final_release_20261221`
+with the 1610–1630 JSON replaced by `release/release_20261229_1610_1630_rc5/` (same file names and layout; seven
+Frisian delegates on their 20000+ RAA number, 1,231 attendances; 368 delegates, 89,935 rows). All other files
+unchanged. MANIFEST `[1610_1630]` points at the v1.0-rc5 parquet files. `final_release_20261221` stays as it was.
+
+---
+
 ## final_release_20261221 — 2026-12-21
 
-**Canonical** (MANIFEST `canonical_final_release`, `release/current`). `final_release_20260701` with the
+**Canonical 2026-12-21 – 2026-12-29** (then replaced by `final_release_20261229`). `final_release_20260701` with the
 1610–1630 JSON replaced by `release/release_20261221_1610_1630_rc4/` (same file names and layout; 372 delegates,
 89,935 rows, names and life years from RAA, `RAA_nr` int / `republic_add_` / null). All other files unchanged.
 `final_release_20260701` stays as it was. Consumers that name `final_release_20260701` paths in their own
@@ -161,9 +191,32 @@ notes above for details).
 
 ## 1610_1630
 
+### release_20261229_1610_1630_rc6 — 2026-12-29
+
+**Folder:** `release/release_20261229_1610_1630_rc6/` (canonical since 2026-12-29 as the 1610–1630 part of `final_release_20261229b`).
+From `v1.0-rc6` (`scripts/build_rc6_1610_1630.py`; user 2026-12-29 "reconcile schagen"): G02019 ("C.M. Schagen",
+RAA 14966) held three men by the RGP index. 1610-03-17..1614-02-01 (8 rows, once president): Johan van Beyeren
+van Schagen, new G02393 (RAA 20892; index vol. 1–2). 1624-03-19 (1 row): Cornelis Matthijsz. Schagen, burgemeester
+van Alkmaar, new G02394 (RAA 14580; index vol. 6). 1625-05..12 (138 rows): Pieter Jansz. van Schagen (RAA 14966; SG
+term from 1625-05-01), the same man as G02355 (1626–1628, 427 rows), which merges into G02019 (lower G kept, as in
+rc4; G02019 keeps the man it had in release 1.0). G02355 retired. 369 delegates in the JSON (373 in the parquet),
+89,935 rows; only these four ids change (`1610_1630/consolidated/g_changes_1610_1630_v1.0-rc6.csv`). Left:
+G02354 Cornelis Mathijsz. (1627, RAA 14518 of Medemblik) — whether he is the Alkmaar man is not settled.
+
+### release_20261229_1610_1630_rc5 — 2026-12-29
+
+**Folder:** `release/release_20261229_1610_1630_rc5/` (canonical on 2026-12-29 as the 1610–1630 part of `final_release_20261229`, then replaced by rc6).
+From `v1.0-rc5` (`scripts/build_rc5_1610_1630.py`): rc4 with seven Frisian delegates moved from their low RAA
+number to the 20000+ number of the same man (two numbers for one regent from the database conversion; the
+20000+ record is the right one; user 2026-12-27 and 2026-12-29): Aylva 12439 → 21121, Aitzema 13015 → 21698,
+Dekema 13032 → 21716, Obbes 13123 → 21807, Donia 12904 → 21586 (pairs in abbrd), Eysinga 12524 → 21206 and
+Lycklama 12502 → 21184 (`raa_aliases/raa_doubles.csv`); 1,231 attendances. Only `RAA_nr` changes: 368
+delegates, 89,935 rows, names, life years and G numbers as in rc4. Built by
+`scripts/build_release_1610_1630_rc4.py --version v1.0-rc5`, which rebuilds rc4 byte for byte.
+
 ### release_20261221_1610_1630_rc4 — 2026-12-21
 
-**Folder:** `release/release_20261221_1610_1630_rc4/` (canonical since 2026-12-21 as the 1610–1630 part of
+**Folder:** `release/release_20261221_1610_1630_rc4/` (canonical 2026-12-21 – 2026-12-29 as the 1610–1630 part of
 `final_release_20261221`). JSON from rc4 in the old 1610–1630 layout, built by
 `scripts/build_release_1610_1630_rc4.py`; replaces the JSON from the broken rc1 run. Names and life years from
 RAA, `RAA_nr` as int or `republic_add_` id. 372 delegates, 89,935 rows on 5,830 days; 821 rows without a person. No rows under 18 or after death.

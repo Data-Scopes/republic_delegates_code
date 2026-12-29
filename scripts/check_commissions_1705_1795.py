@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-check the 1705–1795 release against appointment commissions (formulation track R).
 
-Reads ``aanstelling_selected.parquet`` (formulation output) (read-only), builds a commission
+Reads ``<formulation_output>/aanstelling_selected.parquet`` (read-only), builds a commission
 table (date, province, rough name, office, predecessor, term), matches names to RAA (given name as identity
 check on a full name — not HTR matching), and flags release delegate ids where:
 

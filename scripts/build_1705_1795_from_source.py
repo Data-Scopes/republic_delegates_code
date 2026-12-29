@@ -42,13 +42,15 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from local_paths import local_path  # noqa: E402
+from local_paths import local_path, portable  # noqa: E402
 WS = local_path("worksheet")
 WS_INPUTS = ["delegates_18ee_w_correcties_20260123_marked.parquet", "staged_corrections.json",
              "approved_corrections.json", "corrections.json", "staged_splits.json", "remappings.json",
              "splits_reviewed.json",
              "new_delegates.json", "delegate_edits.json", "correction_keys.json", "abbrd.parquet"]
 RELEASE_INPUTS = ["release/1705_1795/release_20260701/g_number_assignment.json",
+                  "release/release_20261223_1705_1795/g_number_assignment.json",
+                  "release/release_20261223_1705_1795/delegates_1705_1795_20261223.json",
                   "release/final_release_20260701/delegates_1705_1795_20260701.json",
                   "release/final_release_20260701/president_18c_20260701.ops.parquet",
                   "release/final_release_20260701/identity_g_id_patch.json",
@@ -65,9 +67,11 @@ def sha256(p: Path) -> str:
 
 def git_state(repo: Path) -> dict:
     def g(*a):
-        return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True).stdout.strip()
-    return {"repo": str(repo), "head": g("rev-parse", "HEAD"), "branch": g("branch", "--show-current"),
-            "modified": sorted(line[3:] for line in g("status", "--porcelain", "--untracked-files=no").splitlines())}
+        return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True).stdout
+    # the repository's name only, never this machine's path; status lines are "XY path" (no strip: X may be a space)
+    return {"repo": repo.name, "head": g("rev-parse", "HEAD").strip(), "branch": g("branch", "--show-current").strip(),
+            "modified": sorted(line[3:] for line in g("status", "--porcelain", "--untracked-files=no").splitlines()
+                               if line.strip())}
 
 
 def run(cmd: list[str], cwd: Path) -> str:
@@ -121,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
     bake_p.parent.mkdir(parents=True, exist_ok=True)
     stdout = run(["uv", "run", "python", "bake_headless.py", "--out", str(bake_p)], a.ws)
     bake_info = json.loads(stdout[stdout.index("{"):])
+    if "out" in bake_info:
+        bake_info["out"] = portable(bake_info["out"])
 
     # 3. independent rebuild
     run(["uv", "run", str(ROOT / "scripts/rebuild_bake_1705_1795.py"), "--mode", "fixed",

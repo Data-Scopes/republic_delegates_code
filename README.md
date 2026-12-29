@@ -2,7 +2,14 @@
 
 Code that builds the attendance releases of the delegates to the States General of the Dutch Republic
 (1705–1795, and the 1610–1630 track), and the tools used to review them. The data itself is published on
-Zenodo: [10.5281/zenodo.25599630](https://doi.org/10.5281/zenodo.25599630) (release 1.0, 2026-12-23; code at tag `v20261223`). Changes after 1.0 are on `main` and go into the next version.
+Zenodo: [10.5281/zenodo.25599630](https://doi.org/10.5281/zenodo.25599630) (release 1.0, 2026-12-23; code at tag `v20261223`).
+Release 1.1.0 (2026-12-29): code at tag `v1.1.0`.
+
+**Versions.** From 1.1.0 on the dataset has one semantic version, MAJOR.MINOR.PATCH, the step set by what happens
+to identifiers: MAJOR when an id changes meaning (a G number names another man) or a field is renamed, removed
+or retyped; MINOR for corrections and additions that keep every id's meaning (relinked rows, new G numbers, G
+numbers retired with a successor in `retired_g_numbers.json`, merges); PATCH when no row changes its man. Release
+1.0 is 1.0.0. Code tags carry the same version.
 
 This repository holds code and documentation only. The release files (attendance and delegate JSON, G
 numbers, correction logs) are on Zenodo; the release notes there describe what each release changed.
@@ -52,7 +59,8 @@ rerun from this repository alone. Inputs outside the repository are named in `sc
 the repository. Many scripts also take the paths as options. In the docs, `<worksheet>` and the like stand for
 these inputs. The code documents exactly how each release was made; the checksums in
 `build_provenance.json` tie a release to a commit of the working repository this code was exported from: release
-2026-12-23 names commit `495b567` (builder unchanged since `9cec3c4`), which this repository's tag `v20261223` contains.
+2026-12-23 names commit `495b567` (builder unchanged since `9cec3c4`), which this repository's tag `v20261223` contains. Release 1.1.0 names commit `5db6400`, whose build
+and release scripts this repository's tag `v1.1.0` contains.
 
 ## Tests
 

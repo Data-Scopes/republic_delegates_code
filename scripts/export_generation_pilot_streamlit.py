@@ -4,7 +4,7 @@
 Maps pilot G ids → ``cons_id_str`` (worksheet ``delegate_id``) via
 ``release/release_20261221_rc6/g_number_assignment.json``, attaches commission
 snippets from ``1705_1795/commissions/``, writes
-``generation_pilot_1705_1795.json`` in the worksheet.
+``<worksheet>/generation_pilot_1705_1795.json``.
 
 Run after ``check_commissions_1705_1795.py`` when commission data change:
 

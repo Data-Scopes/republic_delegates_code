@@ -4,7 +4,7 @@
 # ///
 """Rebuild the Delegate QA bake 1705–1795 from source to result, with a per-row trace.
 
-The Delegate QA app (``streamlit_worksheet``; ``local_path("worksheet")``) writes
+The Delegate QA app (``<worksheet>``) writes
 ``delegates_18ee_w_correcties_baked.parquet``; the ingest
 (``scripts/ingest_delegate_qa_bake_1705_1795.py``) copies it into rc6 by KEY.
 This script redoes the person-id part of that bake outside the app, step by
@@ -70,7 +70,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from local_paths import local_path  # noqa: E402
+from local_paths import local_path, portable  # noqa: E402
 WS = local_path("worksheet")
 KEY = ["j", "m", "d", "offset", "end"]
 APP_ORDER = ["staged_corrections", "approved_corrections", "corrections"]
@@ -408,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
           f"## Splits: {len(splits)} entries; " +
           ("left id applied (right rows not added)" if a.apply_splits else "not applied (the app never applies splits)"), "",
           "## Inputs", "", "| file | sha256 |", "|---|---|",
-          *[f"| `{p}` | `{sha256(p)[:16]}` |" for p in files.values()], ""]
+          *[f"| `{portable(p)}` | `{sha256(p)[:16]}` |" for p in files.values()], ""]
     (a.out / f"bake_report_{tag}.md").write_text("\n".join(md))
     print("\n".join(md[4:9 + len(checks) + 2]))
     print(f"→ {a.out / f'bake_report_{tag}.md'}")

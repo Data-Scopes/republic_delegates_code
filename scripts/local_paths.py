@@ -52,3 +52,18 @@ def local_path(name: str) -> Path:
     if conf:
         return Path(conf).expanduser()
     return ROOT / "inputs" / INPUTS[name][0]
+
+
+def portable(path) -> str:
+    """A path as it may be written into a published file: relative to the repository, ``<name>/…`` inside a
+    named input, else only the file name. Never this machine's absolute path."""
+    p = Path(path).expanduser().absolute()
+    if p.is_relative_to(ROOT):
+        return str(p.relative_to(ROOT))
+    for name in INPUTS:
+        base = local_path(name).expanduser().absolute()
+        if p == base:
+            return f"<{name}>"
+        if p.is_relative_to(base):
+            return f"<{name}>/{p.relative_to(base)}"
+    return p.name
