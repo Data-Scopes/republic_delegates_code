@@ -1,6 +1,6 @@
 """Add RAA evidence to the review reassignments workbook (in place; verdict, note and every other column stay).
 
-    uv run --project ~/develop/dighum_template/packages/table_editor \
+    uv run --project <dighum_template>/packages/table_editor \
         python scripts/add_raa_evidence.py review/review_reassignments_1705_1795.xlsx
 
 Both persons of every moved row are RAA persons (the ids are RAA persoon ids). For each row and each person:
@@ -50,10 +50,13 @@ from pathlib import Path
 import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.styles import Font
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 
-DEV = Path.home() / "develop"
-EXTAB = DEV / "raa_convert/extab.pkl"
-REMAP = DEV / "streamlit_worksheet/remappings.json"
+ROOT = Path(__file__).resolve().parents[1]
+EXTAB = local_path("raa_extab")
+REMAP = local_path("worksheet") / "remappings.json"
 SG = re.compile(r"^Staten-Generaal der Verenigde")
 PARTICLES = {"van", "vande", "vander", "vanden", "de", "du", "der", "den", "des", "d", "t", "ter", "ten", "te",
              "la", "le", "tot", "toe", "in", "en", "ende", "op", "uit", "uyt", "heer", "heere", "heeren"}
@@ -61,11 +64,11 @@ OPEN_CAP = 3         # years an open end may run (to the next term, never past d
 #                      2026-12-22 and is too generous: one open extraordinaris term of 1725 ran to 1786. Of the
 #                      open-ended last terms, attendance runs on a median 0 years, 75% within 3.3, 10% over 14.
 BRIDGE_DAYS = 3 * 365   # a gap of at most this between two terms of one man is closed (reappointment)
-OLD = Path.home() / "gedelegeerden/18thc_delegates.json"   # the attendance-list code's ids (old release rows)
-RC6 = DEV / "republic_delegates_data/1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
+OLD = local_path("old_delegates") / "18thc_delegates.json"   # the attendance-list code's ids (old release rows)
+RC6 = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
 KEY = ["j", "m", "d", "offset", "end"]
 VOTE_YEARS, VOTE_MIN_N, VOTE_MIN_SHARE = 2, 5, 0.6
-APPOINTMENTS = DEV / "formulation/output/aanstelling_selected.parquet"  # SG resolutions on credentials/commissions
+APPOINTMENTS = local_path("formulation_output") / "aanstelling_selected.parquet"  # SG resolutions on credentials/commissions
 CRED_YEARS = 6  # a credential counts until his next one, at most this long (its length is not given)
 TITLES = {"heere", "heer", "heeren", "den", "de", "op", "raadsheer", "raadtsheer", "raedtsheer", "burgermeester",
           "burgemeester", "commissie", "creditif", "credentiaal", "jonkheer", "jr", "mr", "baron", "graaf", "grave",
@@ -177,7 +180,7 @@ def day(y, m=None, d=None, end=False):
 def attested_days(raa, date: str) -> dict:
     """pid -> sorted attendance days on fine rows of a build (``remaining_problems_rows`` type ok), only where
     the written form fits his name: the evidence ``Raa.extend_by_attendance`` uses."""
-    root = DEV / "republic_delegates_data/1705_1795"
+    root = ROOT / "1705_1795"
     x = pd.read_parquet(root / "audit" / date / "remaining_problems_rows.parquet",
                         columns=["src_row", "j", "delegate_id", "form", "type"])
     b = pd.read_parquet(root / "consolidated" / f"attendance_long_1705_1795_{date}.parquet", columns=["src_row", "m", "d"])

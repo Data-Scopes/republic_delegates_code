@@ -22,6 +22,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
+from local_paths import local_path  # noqa: E402
 
 PREV_RELEASE = "20260630"
 NEW_RELEASE = "20260701"
@@ -31,9 +34,9 @@ NEW_DIR = REPO_ROOT / "release" / f"final_release_{NEW_RELEASE}"
 PATCH_DIR = REPO_ROOT / "release" / "patches"
 PATCH_STEM = f"president_18c_{NEW_RELEASE}"
 ATTENDANCE_LONG = REPO_ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
-OLD18_DELEGATES = Path.home() / "gedelegeerden/18thc_delegates.json"
-UNIQUE_DELEGATES = Path.home() / "gedelegeerden/delegates_1700_1795_unique_20241108.json"
-FRIEZEN_PRES = Path.home() / "gedelegeerden/controle_202409/friezen_pres_20241016.xlsx"
+OLD18_DELEGATES = local_path("old_delegates") / "18thc_delegates.json"
+UNIQUE_DELEGATES = local_path("old_delegates") / "delegates_1700_1795_unique_20241108.json"
+FRIEZEN_PRES = local_path("old_delegates") / "controle_202409/friezen_pres_20241016.xlsx"
 G_NUMBERS = REPO_ROOT / "release/1705_1795/release_20260701/g_number_assignment.json"
 PATCH_SCHEMA_VERSION = 1
 
@@ -126,7 +129,7 @@ def _build_id_maps(persons: pd.DataFrame, extended: pd.DataFrame, g: pd.DataFram
     try:
         import sys
 
-        gnb_root = Path.home() / "develop/gnb_analysis"
+        gnb_root = local_path("gnb_analysis")
         if gnb_root.is_dir() and str(gnb_root) not in sys.path:
             sys.path.insert(0, str(gnb_root))
         from gnb_analysis.identity.abbrd_maps import extend_id_maps_with_abbrd

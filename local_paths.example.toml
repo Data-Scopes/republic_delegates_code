@@ -1,0 +1,28 @@
+# Copy to local_paths.toml (not tracked) and set the inputs you have. Unset inputs default to inputs/<name>.
+# The environment variable REPUBLIC_<NAME> overrides an entry here.
+
+[paths]
+# the Delegate QA worksheet: occurrences, corrections, bake code
+# worksheet = "/path/to/streamlit_worksheet"
+# RAA extract: persons and careers (pickle of the RAA tables)
+# raa_extab = "/path/to/raa_convert/extab.pkl"
+# RAA extract: persons with abbreviated name keys
+# raa_abbrd = "/path/to/abbrd.parquet"
+# admission resolutions (aanstelling_selected.parquet)
+# formulation_output = "/path/to/formulation/output"
+# the formulation project (name cues for admissions)
+# formulation = "/path/to/formulation"
+# old 18th-century delegate files (18thc_delegates.json and others)
+# old_delegates = "/path/to/gedelegeerden"
+# registers of the RGP volumes (from registers.zip)
+# rgp_registers = "/path/to/registers"
+# the digitised RGP volumes
+# rgp_books = "/path/to/resolutions"
+# the resolutions as one flat table (app links)
+# resolutions_flat = "/path/to/resolutions_flat.parquet"
+# the gnb_analysis project (identity maps)
+# gnb_analysis = "/path/to/gnb_analysis"
+# the consolidated 1626–1630 edition files
+# edition_1626_1630 = "/path/to/edition_1626_1630/consolidated"
+# output of republic_resolutions_early (RGP index)
+# resolutions_early = "/path/to/republic_resolutions_early/output"

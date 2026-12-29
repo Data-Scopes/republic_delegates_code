@@ -21,8 +21,11 @@ from pathlib import Path
 import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.styles import Font
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 
-FLAT = Path("/Volumes/Extreme SSD/datasets/republic/resolutions/resolutions_flat.parquet")
+FLAT = local_path("resolutions_flat")
 GOET = "https://app.goetgevonden.nl/detail/"
 DATE_COLS = ("date", "first")
 

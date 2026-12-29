@@ -4,7 +4,7 @@
 # ///
 """Rebuild the Delegate QA bake 1705–1795 from source to result, with a per-row trace.
 
-The Delegate QA app (``~/develop/streamlit_worksheet``) writes
+The Delegate QA app (``streamlit_worksheet``; ``local_path("worksheet")``) writes
 ``delegates_18ee_w_correcties_baked.parquet``; the ingest
 (``scripts/ingest_delegate_qa_bake_1705_1795.py``) copies it into rc6 by KEY.
 This script redoes the person-id part of that bake outside the app, step by
@@ -69,7 +69,9 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-WS = Path.home() / "develop" / "streamlit_worksheet"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
+WS = local_path("worksheet")
 KEY = ["j", "m", "d", "offset", "end"]
 APP_ORDER = ["staged_corrections", "approved_corrections", "corrections"]
 PLACEHOLDERS = frozenset({"-1", "-20"})

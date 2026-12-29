@@ -26,12 +26,13 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 sys.path.insert(0, str(ROOT / "scripts"))
 from build_rc2_1610_1630 import ABBRD, CONS, PREPS, fold, surname  # noqa: E402
 
 OUT = ROOT / "review" / "raa_review_1610_1630.xlsx"
-INDEX = (Path.home() / "develop" / "republic_resolutions_early" / "output"
-         / "ocr_vol7_register_resolution_links.parquet")  # the index of RGP vol. 7 (1624-07 … 1625-12)
+INDEX = local_path("resolutions_early") / "ocr_vol7_register_resolution_links.parquet"  # the index of RGP vol. 7 (1624-07 … 1625-12)
 SG = re.compile(r"gedeputeerde|gecommitteerde|S\s?,\s?G\b|S\.\s?G\.|Staten.Generaal", re.I)
 WINDOW = 20
 MAX_CANDS = 3

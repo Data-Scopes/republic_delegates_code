@@ -10,11 +10,11 @@ year-split corrections. Sources: `docs/QUALITY_1705_1795.md`, `docs/GENERATIONS_
 
 | Surface | Repo | Role |
 |---------|------|------|
-| **Edit** | `~/develop/streamlit_worksheet` | Reassign occurrence rows, bake parquet |
+| **Edit** | `<worksheet>` | Reassign occurrence rows, bake parquet |
 | **Check** | `republic_delegates_data` scripts | `check_split_improvements_1705_1795.py` → CSV + this doc |
 | **Audit** | `republic_delegates_data/apps/delegate_split_review.py` | Trifecta table editor (like `republic_sittings/apps/head_dating_review.py`) — confirm/revert per move block |
 
-Human fixes go through **`~/develop/streamlit_worksheet`** (Delegate QA), the same way **1610–1630**
+Human fixes go through **`<worksheet>`** (Delegate QA), the same way **1610–1630**
 (including **1626–1630**) is recovered from **attendance-list forms**: the list text per day is authoritative;
 you change *which person id* owns which occurrences, not whether someone sat. For 1705–1795 the occurrences are
 HTR-matched list forms; commissions and `GENERATIONS_1705_1795.md` are evidence for year splits, not a substitute
@@ -26,7 +26,7 @@ for the sheet.
 # republic_delegates_data — refresh pilot queue (G id → worksheet delegate_id + commission blurbs)
 uv run python scripts/export_generation_pilot_streamlit.py
 
-cd ~/develop/streamlit_worksheet
+cd <worksheet>
 streamlit run sheet.py    # e.g. http://localhost:8502
 ```
 

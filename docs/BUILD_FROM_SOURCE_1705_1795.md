@@ -20,7 +20,7 @@ source and corrections, what was wrong in the path that produced rc6, and how ea
 One command runs everything and records checksums of inputs, code and outputs
 (`build_provenance.json` in the release folder):
 
-    uv run scripts/build_1705_1795_from_source.py --ws ~/develop/streamlit_worksheet --date YYYYMMDD
+    uv run scripts/build_1705_1795_from_source.py --ws <worksheet> --date YYYYMMDD
 
 ## What was wrong in the path to rc6
 
@@ -79,7 +79,7 @@ Tests: `uv run --with pytest --with pandas --with pyarrow --with tabulate pytest
 - The 305 unrecorded rows: back to the source id (current default) or keep rc6's id (`--carry-unrecorded`)?
 - Splits (5): apply? The app has no step for the added right-hand rows yet.
 - The 5,578 out-of-scope `cluster_bulk` entries (7): review and withdraw.
-- `~/gedelegeerden/` holds older material: may explain the source file's history (datasheet).
+- `<old_delegates>/` holds older material: may explain the source file's history (datasheet).
 
 ## rc7 (release_20260615, `attendance_1705_1795_v1.0-extended_rc7.parquet`)
 

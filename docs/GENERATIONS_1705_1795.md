@@ -29,7 +29,7 @@ So one id carries fathers, sons and grandsons, sometimes a 17th-century namesake
 | G008173 | Pieck, Willem Hendrik (1698–1762) | 1705–1784 | 874 |
 | G007998 | Hogendorp, Diederik Johan François van (1754–1803) | 1742–1795 | 840 |
 
-## Candidates in `~/gedelegeerden/delegates_1700_1795_unique_20241108.json`
+## Candidates in `<old_delegates>/delegates_1700_1795_unique_20241108.json`
 
 1,119 persons (id, name, leefjaren, provincie, RAA_nr, category); birth year known for 69%, death year for 79%;
 611 are used in the release (by RAA_nr). Candidate = same surname (first word after particles, folded) and
@@ -75,7 +75,7 @@ the rows by year into the right G (rows only; no change to the persons' life yea
 
 ## Other sources to try
 
-- Index pages of the 18th-century resolution volumes: `~/develop/republicgit/ground_truth/indices/index_pages-17xx.xlsx`
+- Index pages of the 18th-century resolution volumes: `<republicgit>/ground_truth/indices/index_pages-17xx.xlsx`
   (per year; not yet looked at).
-- `~/develop/huygens_name_index/heinsiusindex.json`: not usable as a source (per the user, 2026-12-21), at most
+- `<huygens_name_index>/heinsiusindex.json`: not usable as a source (per the user, 2026-12-21), at most
   for a cross-check.

@@ -25,8 +25,11 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 C = ROOT / "1610_1630/consolidated"
-RAA = Path("/Volumes/2tb disk/datasets/republic/gedelegeerden/abbrd.parquet")
+RAA = local_path("raa_abbrd")
 DATE = "20261221"
 OUT = ROOT / "release" / f"release_{DATE}_1610_1630_rc4"
 

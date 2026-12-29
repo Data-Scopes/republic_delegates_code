@@ -9,7 +9,7 @@ Attendance: `1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet`.
 **Human audit UI (same pattern as `republic_sittings/apps/*_review.py`):**
 
 ```bash
-cd ~/develop/republic_delegates_data
+cd <this repository>
 uv run --with streamlit streamlit run apps/delegate_split_review.py --server.port 8505
 ```
 

@@ -30,7 +30,9 @@ from add_raa_evidence import Raa, attested_days, words  # noqa: E402
 from rule_choice_1705_1795 import VAN, spell  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-WS = Path.home() / "develop" / "streamlit_worksheet"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
+WS = local_path("worksheet")
 DATE = "20261222_recovered"
 SOURCE = "family_rule"
 

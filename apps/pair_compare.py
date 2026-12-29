@@ -1,6 +1,6 @@
 """Compare two persons of a review pair: their RAA careers side by side, with the days of the pair's moved rows.
 
-    uv run --project ~/develop/dighum_template/packages/table_editor \
+    uv run --project <dighum_template>/packages/table_editor \
         streamlit run apps/pair_compare.py --server.address 127.0.0.1 --server.port 8602 -- \
         [review/review_reassignments_1705_1795.xlsx]
 

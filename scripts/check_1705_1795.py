@@ -16,14 +16,17 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 RC6 = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
 PAT = ROOT / "1705_1795/consolidated/delegates_with_patterns_1705_1795_v1.0_rc3.parquet"
 RC7 = ROOT / "release/1705_1795/release_20260615/attendance_1705_1795_v1.0-extended_rc7.parquet"
 REL_A = ROOT / "release/final_release_20260701/attendance_1705_1795_20260701.json"
 REL_D = ROOT / "release/final_release_20260701/delegates_1705_1795_20260701.json"
 GNUM = ROOT / "release/1705_1795/release_20260701/g_number_assignment.json"
-BAKE = Path.home() / "develop/streamlit_worksheet/delegates_18ee_w_correcties_baked.parquet"
-CORR = Path.home() / "develop/streamlit_worksheet/approved_corrections.json"
+BAKE = local_path("worksheet") / "delegates_18ee_w_correcties_baked.parquet"
+CORR = local_path("worksheet") / "approved_corrections.json"
 KEY = ["j", "m", "d", "offset", "end"]
 
 
@@ -82,7 +85,7 @@ def main() -> None:
                      how="left", indicator=True)._merge.eq("both")
 
     # which person source is right where rc7 changed rc6's id: RAA's own name and life years for each id
-    ab = pd.read_parquet(Path("/Volumes/2tb disk/datasets/republic/gedelegeerden/abbrd.parquet"))
+    ab = pd.read_parquet(local_path("raa_abbrd"))
     ab = ab[pd.to_numeric(ab.id_latest, errors="coerce").notna()]
     raa = ab.assign(k=pd.to_numeric(ab.id_latest).astype(int).astype(str)).groupby("k").agg(
         n=("geslachtsnaam", "first"), b=("geboortejaar", "first"), o=("overlijdensjaar", "first"))
@@ -172,7 +175,7 @@ def main() -> None:
         f"| person alive and adult at the sitting | {fit['rc6'][1]:.1%} | {fit['rc7'][1]:.1%} |",
         "",
         "So rc6 (delegate-qa's corrected ids) is the better person source; rc7's re-assignment introduced wrong ids, "
-        "which the release (built on rc7) carries. No code under `~/develop` writes rc7 (searched by name and by "
+        "which the release (built on rc7) carries. No code in the author's projects writes rc7 (searched by name and by "
         "its columns); its producer is not known here.",
         "",
     ]

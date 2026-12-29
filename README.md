@@ -46,8 +46,11 @@ The scripts declare their dependencies inline (PEP 723); run them with [uv](http
 
 **Inputs not included.** The build reads the Delegate QA worksheet (the attendance occurrences as parquet, the
 correction files and the bake code) and an extract of the RAA. These are not public, so the build cannot be
-rerun from this repository alone. Default paths point to the author's local layout (`~/develop/...`); most
-scripts take the paths as options. The code documents exactly how each release was made; the checksums in
+rerun from this repository alone. Inputs outside the repository are named in `scripts/local_paths.py` (e.g.
+`worksheet`, `raa_extab`, `raa_abbrd`); each is found through the environment variable `REPUBLIC_<NAME>`, else
+`local_paths.toml` at the repository root (copy `local_paths.example.toml`; not tracked), else `inputs/<name>` in
+the repository. Many scripts also take the paths as options. In the docs, `<worksheet>` and the like stand for
+these inputs. The code documents exactly how each release was made; the checksums in
 `build_provenance.json` tie a release to a commit of the working repository this code was exported from: release
 2026-12-23 names commit `495b567` (builder unchanged since `9cec3c4`), which this repository's tag `v20261223` contains.
 

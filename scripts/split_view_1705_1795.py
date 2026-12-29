@@ -53,7 +53,9 @@ from decide_view_1705_1795 import (LEGEND, Y_AXIS, day_links, state_words, year_
 from rule_choice_1705_1795 import name_score  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-WS = Path.home() / "develop" / "streamlit_worksheet"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
+WS = local_path("worksheet")
 LIST = WS / "supicious_patterns_corrected.csv"
 OUT_SHEET = ROOT / "review" / "split_1705_1795.xlsx"
 SPLITS = WS / "splits_reviewed.json"

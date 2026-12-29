@@ -5,7 +5,7 @@ chosen because they are intricate, not because they are frequent. Database fault
 dates, duplicate RAA records) are left out on purpose; they are in `COMPARE_RELEASE_1705_1795.md`.
 
 Sources:
-- 1705–1795: the old release's rows (`~/gedelegeerden/18thc_delegates.json`, as the attendance-list code
+- 1705–1795: the old release's rows (`<old_delegates>/18thc_delegates.json`, as the attendance-list code
   identified them) against `attendance_long_1705_1795_v1.0-rc6` (after the delegate-qa corrections),
   joined on day and character offsets.
 - 1610–1630: the RGP general indexes, vols. 1–7 (`INDEX_1610_1630.md`).

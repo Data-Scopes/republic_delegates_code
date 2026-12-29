@@ -43,6 +43,9 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 RC6_DEFAULT = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
 OLD = ROOT / "release/final_release_20260701"
 GNUM = ROOT / "release/1705_1795/release_20260701/g_number_assignment.json"
@@ -62,7 +65,7 @@ def raa_nr(cons: str):
     return int(cons) if cons.isdigit() else cons
 
 
-EXTAB = Path.home() / "develop/raa_convert/extab.pkl"
+EXTAB = local_path("raa_extab")
 SG_INST = re.compile(r"^Staten-Generaal der Verenigde")
 
 
@@ -181,7 +184,7 @@ def main() -> None:
     ap.add_argument("--splits", type=Path, default=None,
                     help="reviewed splits (worksheet splits_reviewed.json from split_view_1705_1795.py): "
                          "src_row -> {left_id, right_id}; default none")
-    ap.add_argument("--new-delegates", default=str(Path.home() / "develop/streamlit_worksheet/new_delegates.json"),
+    ap.add_argument("--new-delegates", default=str(local_path("worksheet") / "new_delegates.json"),
                     help="the worksheet's added persons (province by identical name for republic_add_* ids)")
     args = ap.parse_args()
     DATE = args.date

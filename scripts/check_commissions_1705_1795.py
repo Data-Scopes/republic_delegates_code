@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-check the 1705–1795 release against appointment commissions (formulation track R).
 
-Reads ``~/develop/formulation/output/aanstelling_selected.parquet`` (read-only), builds a commission
+Reads ``aanstelling_selected.parquet`` (formulation output) (read-only), builds a commission
 table (date, province, rough name, office, predecessor, term), matches names to RAA (given name as identity
 check on a full name — not HTR matching), and flags release delegate ids where:
 
@@ -25,8 +25,10 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-FORM = Path.home() / "develop/formulation/output/aanstelling_selected.parquet"
-RAA = Path("/Volumes/2tb disk/datasets/republic/gedelegeerden/abbrd.parquet")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
+FORM = local_path("formulation_output") / "aanstelling_selected.parquet"
+RAA = local_path("raa_abbrd")
 RELEASE = ROOT / "release/release_20261221_rc6"
 ATT = RELEASE / "attendance_1705_1795_20261221.json"
 DEL = RELEASE / "delegates_1705_1795_20261221.json"
@@ -132,7 +134,7 @@ def split_names(rough: str, holland_multi: str) -> list[str]:
 
 
 def refresh_names(frame: pd.DataFrame) -> pd.DataFrame:
-    form_root = Path.home() / "develop/formulation"
+    form_root = local_path("formulation")
     if not (form_root / "formulation/aanstelling_cues.py").exists():
         return frame
     sys.path.insert(0, str(form_root))

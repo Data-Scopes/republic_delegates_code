@@ -1,6 +1,6 @@
 """List the review reassignments (1705-1795) where the written form no longer fits the person.
 
-For each row, compare the attendance-list code's id (old release rows, ~/gedelegeerden/18thc_delegates.json)
+For each row, compare the attendance-list code's id (old release rows, 18thc_delegates.json in the old delegate files)
 with the rc6 id (after the delegate-qa review), joined on day and character offsets. A row is flagged
 when the form fits the code's person (surname, lordship or a name word) and does not fit the review's
 person. Those are the rows where the scan says one name and the data another.
@@ -29,9 +29,12 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 ROOT = Path(__file__).resolve().parents[1]
-OLD = Path.home() / "gedelegeerden/18thc_delegates.json"
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
+OLD = local_path("old_delegates") / "18thc_delegates.json"
 RC6 = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
-RAA = Path("/Volumes/2tb disk/datasets/republic/gedelegeerden/abbrd.parquet")
+RAA = local_path("raa_abbrd")
 OUT = ROOT / "review/review_reassignments_1705_1795.xlsx"
 REVERSALS = ROOT / "1705_1795/corrections/obvious_review_reversals.csv"
 OBVIOUS = 0.9

@@ -4,7 +4,7 @@
 Maps pilot G ids → ``cons_id_str`` (worksheet ``delegate_id``) via
 ``release/release_20261221_rc6/g_number_assignment.json``, attaches commission
 snippets from ``1705_1795/commissions/``, writes
-``~/develop/streamlit_worksheet/generation_pilot_1705_1795.json``.
+``generation_pilot_1705_1795.json`` in the worksheet.
 
 Run after ``check_commissions_1705_1795.py`` when commission data change:
 
@@ -20,11 +20,14 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 RELEASE = ROOT / "release/release_20261221_rc6"
 GNUM = RELEASE / "g_number_assignment.json"
 DEL = RELEASE / "delegates_1705_1795_20261221.json"
 COMM = ROOT / "1705_1795/commissions/appointments_1705_1795.csv"
-OUT = Path.home() / "develop/streamlit_worksheet/generation_pilot_1705_1795.json"
+OUT = local_path("worksheet") / "generation_pilot_1705_1795.json"
 
 # Keep in sync with docs/PILOT_GENERATIONS_1705_1795.md
 PILOT: list[dict] = [

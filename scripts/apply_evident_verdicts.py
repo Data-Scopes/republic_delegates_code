@@ -1,6 +1,6 @@
 """Turn the evident hints of add_raa_evidence.py into verdicts (in place; human verdicts and notes are kept).
 
-    uv run --project ~/develop/dighum_template/packages/table_editor \
+    uv run --project <dighum_template>/packages/table_editor \
         python scripts/apply_evident_verdicts.py review/review_reassignments_1705_1795.xlsx
 
 User, 2026-12-22: "if it is evident, i would just fix them with a cursory review" / "apply the evident hints

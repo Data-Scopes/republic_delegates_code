@@ -30,12 +30,14 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 sys.path.insert(0, str(ROOT / "scripts"))
 from build_rc2_1610_1630 import CONS, PREPS, fold  # noqa: E402
 from raa_review_1610_1630 import fits, raa_people, years  # noqa: E402
 
-REG = Path("/Volumes/2tb disk/datasets/republic/reference/registers")  # from registers.zip (rsg_share/registers)
-BOOKS = Path("/Volumes/2tb disk/datasets/republic/resolutions")
+REG = local_path("rgp_registers")  # from registers.zip (rsg_share/registers)
+BOOKS = local_path("rgp_books")
 VOLS = {  # volume: (index file, period of the volume)
     1: (REG / "register_1_gs135.xls", "1610-01", "1612-12"),
     2: (REG / "register_2_gs151.txt", "1613-01", "1616-12"),

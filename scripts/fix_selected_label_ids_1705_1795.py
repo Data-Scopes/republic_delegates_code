@@ -33,7 +33,9 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-WS = Path.home() / "develop" / "streamlit_worksheet"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
+WS = local_path("worksheet")
 FILES = ["staged_corrections", "approved_corrections", "corrections", "staged_splits"]
 LABEL = re.compile(r"Selected:\s*")
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ingest delegate-qa baked occurrences into consolidated ``attendance_long``.
 
-Reads ``~/develop/streamlit_worksheet/delegates_18ee_w_correcties_baked.parquet``,
+Reads the worksheet's ``delegates_18ee_w_correcties_baked.parquet``,
 diffs against the current consolidated parquet (default rc6), writes a versioned
 successor and a move log with **appointment evidence** where RAA ids match
 ``1705_1795/commissions/appointments_1705_1795.csv``.
@@ -31,7 +31,9 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-BAKE_DEFAULT = Path.home() / "develop/streamlit_worksheet/delegates_18ee_w_correcties_baked.parquet"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
+BAKE_DEFAULT = local_path("worksheet") / "delegates_18ee_w_correcties_baked.parquet"
 FROM_DEFAULT = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
 TO_DEFAULT = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.1.parquet"
 COMM = ROOT / "1705_1795/commissions/appointments_1705_1795.csv"

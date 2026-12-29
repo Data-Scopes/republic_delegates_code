@@ -53,10 +53,12 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 sys.path.insert(0, str(Path(__file__).parent))
 import remaining_problems_1705_1795 as rp  # noqa: E402
 
-WS = Path.home() / "develop" / "streamlit_worksheet"
+WS = local_path("worksheet")
 HUMAN = {"manual", "approved_manual"}
 VOTE_YEARS = 2
 PATTERNS = [(l, n, v) for l in (True, False) for n in (True, False) for v in ("agree", "disagree", "none")]

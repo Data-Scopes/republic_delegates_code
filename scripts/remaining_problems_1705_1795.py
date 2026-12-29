@@ -49,7 +49,10 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-WS = Path.home() / "develop" / "streamlit_worksheet"
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
+WS = local_path("worksheet")
 PARTICLES = {"van", "de", "der", "den", "het", "ten", "ter", "tot", "te", "la", "le", "du", "des", "d", "von", "zu"}
 VOTE_MIN, VOTE_SHARE, VOTE_YEARS = 5, 0.6, 2
 

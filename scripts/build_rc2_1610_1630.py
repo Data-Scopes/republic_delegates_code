@@ -31,13 +31,15 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 CONS = ROOT / "1610_1630" / "consolidated"
-SRC = (Path.home() / "develop" / "notebook-archive" / "notebooks" / "republic" / "from_republic_clean" / "1626_1630"
-       / "data" / "consolidated")
+SRC = local_path("edition_1626_1630")
 SOURCES = {"delegates": "deputies_unified_registry_1610_1630_v1.0_rc1.csv",
            "long": "attendance_long_1610_1630_unified_v1.0_rc1.csv",
            "wide": "attendance_wide_1610_1630_unified_v1.0_rc1.csv"}
-ABBRD = Path("/Volumes/2tb disk/datasets/republic/gedelegeerden/abbrd.parquet")
+ABBRD = local_path("raa_abbrd")
 NEW = "v1.0-rc2"
 PREPS = {"van", "de", "der", "den", "ten", "ter", "von", "le", "la", "du", "vanden", "vander"}
 

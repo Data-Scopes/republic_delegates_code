@@ -25,7 +25,7 @@ Writes:
                                            build_provenance.json, RELEASE_NOTES.md
 Refuses to overwrite an existing release folder or bake (use a new ``--date`` or remove them).
 
-Run: ``uv run scripts/build_1705_1795_from_source.py [--ws ~/develop/streamlit_worksheet] [--date YYYYMMDD]``
+Run: ``uv run scripts/build_1705_1795_from_source.py [--ws <worksheet>] [--date YYYYMMDD]``
 """
 from __future__ import annotations
 
@@ -41,7 +41,9 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-WS = Path.home() / "develop" / "streamlit_worksheet"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
+WS = local_path("worksheet")
 WS_INPUTS = ["delegates_18ee_w_correcties_20260123_marked.parquet", "staged_corrections.json",
              "approved_corrections.json", "corrections.json", "staged_splits.json", "remappings.json",
              "splits_reviewed.json",
@@ -112,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     inputs = {f"worksheet/{n}": sha256(a.ws / n) for n in WS_INPUTS if (a.ws / n).exists()}
     inputs |= {n: sha256(ROOT / n) for n in RELEASE_INPUTS}
     inputs["reference_bake (rc6's)"] = sha256(a.reference_bake)
-    extab = Path.home() / "develop/raa_convert/extab.pkl"   # person details for men the bake has none for
+    extab = local_path("raa_extab")   # person details for men the bake has none for
     inputs["raa_convert/extab.pkl"] = sha256(extab)
 
     # 2. bake with the app's code

@@ -5,10 +5,10 @@ Machine scores live in ``1705_1795/corrections/split_improvement_checks.csv`` (f
 revert / defer verdicts only; it does not change attendance. Same pattern as
 ``republic_sittings/apps/head_dating_review.py`` and ``secret_pairing_review.py``.
 
-    cd ~/develop/republic_delegates_data
+    cd <this repository>
     uv run --with streamlit streamlit run apps/delegate_split_review.py --server.port 8505
 
-Edit occurrences in ``~/develop/streamlit_worksheet``; audit blocks here.
+Edit occurrences in the worksheet (``streamlit_worksheet``); audit blocks here.
 """
 from __future__ import annotations
 

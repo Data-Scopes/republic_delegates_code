@@ -133,7 +133,7 @@ for that delegate can be extended in rc3.
 #### How to reproduce rc2
 
 ```bash
-cd ~/develop/streamlit_worksheet
+cd <worksheet>
 # Ensure uq_delegates_baked_20260428.parquet (or later) is present
 uv run python export_reference.py ../republic_delegates_data/1705_1795/consolidated/
 # This writes delegates_reference.parquet — rename / copy to rc2 manually

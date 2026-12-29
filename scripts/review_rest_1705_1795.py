@@ -73,10 +73,12 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 sys.path.insert(0, str(Path(__file__).parent))
 import remaining_problems_1705_1795 as rp  # noqa: E402
 
-WS = Path.home() / "develop" / "streamlit_worksheet"
+WS = local_path("worksheet")
 SHEET = ROOT / "review" / "review_rest_1705_1795.xlsx"
 RAA = "http://127.0.0.1:5173/personen/"
 VERDICTS = ["accept", "other", "keep", "split", "unsure"]

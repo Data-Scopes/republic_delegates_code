@@ -20,7 +20,9 @@ from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = Path.home() / "develop/formulation/output/aanstelling_selected.parquet"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
+SRC = local_path("formulation_output") / "aanstelling_selected.parquet"
 OUT = ROOT / "review" / "appointments_sg.xlsx"
 GOET = "https://app.goetgevonden.nl/detail/"
 MAXLEN = 32000          # an Excel cell holds 32,767 characters

@@ -7,7 +7,7 @@ Reads move blocks (from ingest ``delegate_qa_ingest_*_moves.csv`` or a before/af
 | tier | source | question |
 |------|--------|----------|
 | A | **appointments** | Does ``appointments_1705_1795.csv`` support the target RAA (commission in span, or namesake cut before first commission)? |
-| B | **unique delegates** | Is ``~/gedelegeerden/delegates_1700_1795_unique_20241108.json`` consistent (single same-province/stem candidate fitting the span)? |
+| B | **unique delegates** | Is ``delegates_1700_1795_unique_20241108.json`` (old delegate files) consistent (single same-province/stem candidate fitting the span)? |
 | C | **RAA** | Do RAA life years make the moved years *plausible* on ``to_id`` and *worse* on ``from_id``? |
 
 Writes ``1705_1795/corrections/split_improvement_checks.csv`` and
@@ -31,10 +31,13 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from local_paths import local_path  # noqa: E402
 RC6 = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
 COMM = ROOT / "1705_1795/commissions/appointments_1705_1795.csv"
-UNIQUE = Path.home() / "gedelegeerden/delegates_1700_1795_unique_20241108.json"
-RAA = Path("/Volumes/2tb disk/datasets/republic/gedelegeerden/abbrd.parquet")
+UNIQUE = local_path("old_delegates") / "delegates_1700_1795_unique_20241108.json"
+RAA = local_path("raa_abbrd")
 RELEASE = ROOT / "release/release_20261221_rc6"
 OUT_CSV = ROOT / "1705_1795/corrections/split_improvement_checks.csv"
 OUT_MD = ROOT / "docs/CHECK_SPLIT_IMPROVEMENTS_1705_1795.md"
