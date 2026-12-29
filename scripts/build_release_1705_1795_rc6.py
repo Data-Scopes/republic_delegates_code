@@ -36,7 +36,12 @@ Steps:
    if none of the family does, the written form of an rc6 president row is matched against the forms of the men
    who do. Only men of the province whose week it is (weekly rotation) are candidates; a president of that
    province without a candidate stays; else the day loses its president mark. A person-day that only the moved president row made goes.
-   Every change is listed in ``president_remap_<DATE>.csv`` (``--report-dir``).
+   **3c. One president per week** (``week_majority``): a day whose president differs from the man presiding on
+   most of the week's days gets that man, unless the written forms are clearly different (below
+   ``WEEK_FORM_MIN``); the identity review's assignments stay.
+   **3d. The president in the list** (``first_in_list``): a day without president whose list opens with the
+   week's man gets him as president (the parse missed the praeses marker).
+   Every change of 3b–3d is listed in ``president_remap_<DATE>.csv`` (``--report-dir``).
 4. **Person fields** (name, life years, province, RAA_nr) from the delegate table per G; names with surplus
    spaces trimmed. Where that table names a man the rows do not fit, ``1705_1795/corrections/person_names.json``
    gives the man they are, with the source (user, 2026-12-29). Dates are ISO (``YYYY-MM-DD``), as in 1610–1630 (until 2026-12-23: ms since 1970). The
@@ -74,7 +79,8 @@ IDENT = OLD / "identity_g_id_patch.json"
 REVERSALS = ROOT / "1705_1795/corrections/obvious_review_reversals.csv"
 DATE_DEFAULT = "20261221"
 PRES_WINDOW = 365         # days: "the same period" for a president's ordinary attendance (step 3b; user, 2026-12-29)
-FORM_MIN, FORM_MARGIN = 0.8, 0.05   # step 3b form match: best ratio, lead over the next man
+FORM_MIN, FORM_MARGIN = 0.8, 0.05
+WEEK_FORM_MIN = 0.7       # step 3c: a day's form at least this alike to the week man's forms counts as his   # step 3b form match: best ratio, lead over the next man
 ROTATION = ["Gelderland", "Holland", "Zeeland", "Utrecht", "Friesland", "Overijssel", "Groningen"]  # weekly chair
 PARTICLES = {"van", "de", "der", "den", "tot", "ten", "ter", "du", "d", "la", "le", "thoe", "en", "het"}
 FROZEN_DEFAULT = ROOT / "release/release_20261223_1705_1795"   # release 1.0 (DOI 10.5281/zenodo.25599630)
@@ -365,6 +371,68 @@ def president_to_ordinary(pres_day: dict, pres_src: dict, ordinary: pd.DataFrame
     return out, rep
 
 
+def week_majority(pres_day: dict, pres_src: dict, form_by_date: dict, name_of: dict,
+                  life_of: dict | None = None, min_like: float = WEEK_FORM_MIN) -> tuple[dict, list[dict]]:
+    """Step 3c. A week almost always has one president (90 % of the weeks, 97 % of the president days, 2026-12-29).
+    A day whose president differs from the man presiding on more than half of the week's president days (weeks
+    ending Saturday) gets that man, unless the written forms are clearly different (user, 2026-12-29: "unless
+    patterns are clearly different"): the day's form must be at least ``min_like`` alike to one of the week
+    man's forms that week, or the day has no form. The identity review's assignments stay; the week man must be
+    alive on the day. Returns the new date -> g map and one record per changed day."""
+    from difflib import SequenceMatcher
+    life_of = life_of or {}
+
+    def alive(g, y):
+        b, dd = life_of.get(g, (None, None))
+        return not ((b is not None and y < b + 18) or (dd is not None and y > dd))
+
+    weeks: dict = {}
+    for d, g in pres_day.items():
+        weeks.setdefault(pd.Period(d, "W-SAT"), []).append((d, g))
+    out, rep = dict(pres_day), []
+    for days in weeks.values():
+        gs = [g for _, g in days]
+        top = max(set(gs), key=gs.count)
+        if gs.count(top) * 2 <= len(gs):
+            continue
+        top_forms = [form_by_date[d] for d, g in days if g == top and form_by_date.get(d)]
+        for d, g in days:
+            if g == top or pres_src.get(d) == "identity_review" or not alive(top, int(d[:4])):
+                continue
+            f = form_by_date.get(d)
+            like = max((SequenceMatcher(None, f, x).ratio() for x in top_forms), default=None) if f else None
+            if f and (like is None or like < min_like):
+                continue
+            out[d] = top
+            rep.append({"date": d, "source": pres_src.get(d), "from_g": g, "from_name": name_of.get(g), "form": f,
+                        "to_g": top, "to_name": name_of.get(top),
+                        "rule": "week_form" if f else "week_no_form",
+                        "candidates": f"{top}:{like:.2f}" if like is not None else ""})
+    return out, rep
+
+
+def first_in_list(pres_day: dict, first_of_day: dict, all_days, name_of: dict) -> tuple[dict, list[dict]]:
+    """Step 3d. A sitting day without a president whose list opens with the man presiding on most of that week's
+    president days: the parse missed the praeses marker, the first man is the president (user, 2026-12-29: "or
+    the parsing was off"). ``first_of_day``: date -> G of the first ordinary row (by offset)."""
+    weeks: dict = {}
+    for d, g in pres_day.items():
+        weeks.setdefault(pd.Period(d, "W-SAT"), []).append(g)
+    top = {}
+    for k, gs in weeks.items():
+        m = max(set(gs), key=gs.count)
+        if gs.count(m) * 2 > len(gs):
+            top[k] = m
+    out, rep = dict(pres_day), []
+    for d in sorted(set(all_days) - set(pres_day)):
+        m = top.get(pd.Period(d, "W-SAT"))
+        if m and first_of_day.get(d) == m:
+            out[d] = m
+            rep.append({"date": d, "source": "list_order", "from_g": None, "from_name": None, "form": None,
+                        "to_g": m, "to_name": name_of.get(m), "rule": "week_man_first_in_list", "candidates": ""})
+    return out, rep
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
@@ -577,11 +645,23 @@ def main() -> None:
     before = dict(pres_day)
     pres_day, rep = president_to_ordinary(pres_day, pres_src, ordinary, pres_form, name_of, life_of,
                                           args.pres_window, dict(zip(persons.id, persons.provincie)))
+    # 3c. one president per week, unless the forms are clearly different
+    form_by_date = {}
+    for d, f in zip(pr.date, pr.lowerpattern):
+        if isinstance(f, str) and d not in form_by_date:
+            form_by_date[d] = re.sub(r"[\s,.]*(paers|praeses|praes)\.?$", "", f).strip()
+    pres_day, rep_wk = week_majority(pres_day, pres_src, form_by_date, name_of, life_of)
+    stats["president_week_majority"] = pd.Series([r["rule"] for r in rep_wk]).value_counts().to_dict() if rep_wk else {}
+    # 3d. a day without president whose list opens with the week's man: the parse missed the praeses marker
+    od = r6[r6["class"] == "delegate"].sort_values(["date", "offset"]).drop_duplicates("date")
+    pres_day, rep_first = first_in_list(pres_day, dict(zip(od.date, od.g)), set(r6.date), name_of)
+    stats["president_first_in_list"] = len(rep_first)
+    rep = rep + rep_wk + rep_first
     rep_df = pd.DataFrame(rep, columns=["date", "source", "from_g", "from_name", "from_province", "week_province",
                                         "form", "to_g", "to_name", "rule", "candidates"])
     stats["president_to_ordinary"] = {
         "window_days": args.pres_window, "president_days_checked": len(before),
-        "stay": len(before) - len(rep_df),
+        "stay": len(before) - int((~rep_df.rule.str.startswith("week_")).sum()),   # before steps 3c and 3d
         "by_rule": rep_df.rule.value_counts().to_dict(),
         "by_source_and_rule": {f"{k[0]}|{k[1]}": int(v) for k, v in rep_df.groupby(["source", "rule"]).size().items()}}
     # person-days that only a president row made, whose president moved away, go

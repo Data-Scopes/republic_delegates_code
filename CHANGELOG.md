@@ -12,7 +12,7 @@ Versioning follows `v<major>.<minor>-rc<n>` (release candidates) or
 one MAJOR.MINOR.PATCH for the dataset, the step set by what happens to identifiers (user 2026-12-29; release
 1.0 = 1.0.0). Parts: `1610_1630/` from `release_20261229_1610_1630_rc6`, `1705_1795/` from the full build of
 2026-12-29 (`release/release_20261229_1705_1795/`; bake and independent rebuild agree on all 427,860 rows).
-1705–1795: 1,071 delegates, 424,934 rows, 34 new G numbers, 88 retired (`retired_g_numbers.json`, now also with
+1705–1795: 1,071 delegates, 425,021 rows, 34 new G numbers, 88 retired (`retired_g_numbers.json`, now also with
 successors for merged ids, reason `merged_id`); per-row correction logs in `corrections_1705_1795_v1.1.0.zip`.
 Rebuilt the same day before publication: all 483 rows the editor had left "unsure" decided
 (`scripts/unsure_groups_1705_1795.py`, `scripts/apply_unsure_groups_20261229.py`); clashing added ids separated
@@ -20,11 +20,11 @@ Rebuilt the same day before publication: all 483 rows the editor had left "unsur
 (`1705_1795/corrections/person_names.json`) and drops the no-person marks -20 and `not_a_name`; the rebuild
 follows the app in dropping rows an active correction marks as placeholder. Rows outside the delegate's life
 decided (`scripts/outside_life_groups_1705_1795.py`, `scripts/apply_outside_life_20261229.py`,
-`scripts/apply_outside_life_doubtful_20261229.py`; 57 left, 0.01 %). New president rule, step 3b of
+`scripts/apply_outside_life_doubtful_20261229.py`; 48 left, 0.01 %). New president rule, step 3b of
 `build_release_1705_1795_rc6.py` (`president_to_ordinary`, tests `tests/test_release_presidents_1705_1795.py`):
 a president must be an ordinary delegate of the same period (365 days, alive) and of the province whose week it
 is; else the man of his family chosen by the written form; the list of changes goes to
-`president_remap_<DATE>.csv` (`--report-dir`). 2,816 president days change man, 740 lose the mark.
+`president_remap_<DATE>.csv` (`--report-dir`). 2,816 president days change man, 740 lose the mark; one president a week unless the forms clearly differ (step 3c, 204 days); a day whose list opens with the week's man gets him as president (step 3d, 98 days).
 Details in `release/v1.1.0/RELEASE_NOTES.md`.
 
 ---

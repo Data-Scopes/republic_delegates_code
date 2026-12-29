@@ -64,3 +64,24 @@ def test_no_candidate_and_wrong_province_loses_the_mark():
     pres = {"1740-03-04": "G4", "1740-03-05": "G3"}
     out, rep = run(pres, [("G3", "1740-04-01", "van wassenaer")])
     assert "1740-03-04" not in out and rep[0]["rule"] == "no_ordinary_delegate_mark_removed"
+
+
+def test_week_majority_takes_alike_and_formless_days_keeps_different_ones():
+    from build_release_1705_1795_rc6 import week_majority
+    # one week (Sunday 6 – Saturday 12 March 1740): Wassenaer on four of seven days
+    pres = {"1740-03-06": "G3", "1740-03-07": "G3", "1740-03-08": "G3", "1740-03-09": "G3", "1740-03-10": "G2", "1740-03-11": "G1",
+            "1740-03-12": "G6"}
+    src = {d: "rc6" for d in pres}
+    forms = {"1740-03-06": "van wassenaer", "1740-03-07": "van wassenaer", "1740-03-08": "van wassenaer", "1740-03-09": "van wassenaer",
+             "1740-03-10": "van wassenaar", "1740-03-12": "van lynden"}   # 03-11 has no form
+    out, rep = week_majority(pres, src, forms, NAMES)
+    assert out["1740-03-10"] == "G3" and out["1740-03-11"] == "G3" and out["1740-03-12"] == "G6"
+    assert sorted(r["rule"] for r in rep) == ["week_form", "week_no_form"]
+
+
+def test_first_in_list_restores_a_missed_president():
+    from build_release_1705_1795_rc6 import first_in_list
+    pres = {"1740-03-07": "G3", "1740-03-08": "G3", "1740-03-09": "G3"}
+    days = list(pres) + ["1740-03-10", "1740-03-11"]
+    out, rep = first_in_list(pres, {"1740-03-10": "G3", "1740-03-11": "G2"}, days, NAMES)
+    assert out["1740-03-10"] == "G3" and "1740-03-11" not in out and len(rep) == 1
