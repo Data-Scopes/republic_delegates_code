@@ -8,6 +8,8 @@ Versioning follows `v<major>.<minor>-rc<n>` (release candidates) or
 
 ## 1.1.0 — 2026-12-29
 
+**Zenodo:** DOI [10.5281/zenodo.25761002](https://doi.org/10.5281/zenodo.25761002) (new version of the 1.0 record, 10.5281/zenodo.25599630). Code at tag `v1.1.0` (8dc3c4a).
+
 **Folder:** `release/v1.1.0/`. **Canonical** since 2026-12-29 (MANIFEST `canonical_final_release`, `canonical_version`, section `["v1.1.0"]`; `release/current`; user). 1630–1704 is not part of it: `[1630_1704]` keeps pointing at `final_release_20261229b`. Other projects name `final_release_20260701` paths in their own manifests and are not switched. First release under the version scheme:
 one MAJOR.MINOR.PATCH for the dataset, the step set by what happens to identifiers (user 2026-12-29; release
 1.0 = 1.0.0). Parts: `1610_1630/` from `release_20261229_1610_1630_rc6`, `1705_1795/` from the full build of

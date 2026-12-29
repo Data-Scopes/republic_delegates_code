@@ -3,7 +3,7 @@
 Code that builds the attendance releases of the delegates to the States General of the Dutch Republic
 (1705–1795, and the 1610–1630 track), and the tools used to review them. The data itself is published on
 Zenodo: [10.5281/zenodo.25599630](https://doi.org/10.5281/zenodo.25599630) (release 1.0, 2026-12-23; code at tag `v20261223`).
-Release 1.1.0 (2026-12-29): code at tag `v1.1.0`.
+Release 1.1.0 (2026-12-29): [10.5281/zenodo.25761002](https://doi.org/10.5281/zenodo.25761002); code at tag `v1.1.0`.
 
 **Versions.** From 1.1.0 on the dataset has one semantic version, MAJOR.MINOR.PATCH, the step set by what happens
 to identifiers: MAJOR when an id changes meaning (a G number names another man) or a field is renamed, removed
@@ -76,4 +76,5 @@ models, among them Claude by Anthropic). All editorial decisions were made and c
 ## Licence
 
 The code is licensed under the European Union Public Licence v. 1.2 (EUPL-1.2); see `LICENSE`. The data
-(Zenodo, DOI [10.5281/zenodo.25599630](https://doi.org/10.5281/zenodo.25599630)) is licensed under CC BY 4.0.
+(Zenodo: release 1.0 [10.5281/zenodo.25599630](https://doi.org/10.5281/zenodo.25599630), release 1.1.0
+[10.5281/zenodo.25761002](https://doi.org/10.5281/zenodo.25761002)) is licensed under CC BY 4.0.
