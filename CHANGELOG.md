@@ -12,7 +12,7 @@ Versioning follows `v<major>.<minor>-rc<n>` (release candidates) or
 one MAJOR.MINOR.PATCH for the dataset, the step set by what happens to identifiers (user 2026-12-29; release
 1.0 = 1.0.0). Parts: `1610_1630/` from `release_20261229_1610_1630_rc6`, `1705_1795/` from the full build of
 2026-12-29 (`release/release_20261229_1705_1795/`; bake and independent rebuild agree on all 427,860 rows).
-1705–1795: 1,107 delegates, 426,214 rows, 23 new G numbers, 41 retired (`retired_g_numbers.json`, now also with
+1705–1795: 1,106 delegates, 426,214 rows, 23 new G numbers, 42 retired (`retired_g_numbers.json`, now also with
 successors for merged ids, reason `merged_id`); per-row correction logs in `corrections_1705_1795_v1.1.0.zip`.
 Rebuilt the same day before publication: 482 of the 483 rows the editor had left "unsure" decided
 (`scripts/unsure_groups_1705_1795.py`, `scripts/apply_unsure_groups_20261229.py`); clashing added ids separated
