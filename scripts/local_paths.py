@@ -32,6 +32,8 @@ INPUTS = {
     "gnb_analysis": ("gnb_analysis", "the gnb_analysis project (identity maps)"),
     "edition_1626_1630": ("edition_1626_1630/consolidated", "the consolidated 1626–1630 edition files"),
     "resolutions_early": ("republic_resolutions_early/output", "output of republic_resolutions_early (RGP index)"),
+    "v14_1705_1795": ("republic_segmentation_v14", "republic-segmentation v14, inventories 3760-3860: lines, paragraphs, "
+                      "sessions (the PRAESIDE line of each sitting)"),
 }
 
 

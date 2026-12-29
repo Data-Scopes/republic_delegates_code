@@ -41,7 +41,11 @@ Steps:
    ``WEEK_FORM_MIN``); the identity review's assignments stay.
    **3d. The president in the list** (``first_in_list``): a day without president whose list opens with the
    week's man gets him as president (the parse missed the praeses marker).
-   Every change of 3b–3d is listed in ``president_remap_<DATE>.csv`` (``--report-dir``).
+   **3e. The president v14 reads** (``link_v14_names``, ``v14_presidents``): the name after PRAESIDE in v14's
+   presence block (``--v14-presidents``, dates flagged ``agree``) is linked to the man whose ordinary-row forms of
+   the period it matches, and that man is the day's president; the identity review's assignments stay where v14
+   differs (listed); days without a linked v14 name keep steps 3–3d.
+   Every change of 3b–3e is listed in ``president_remap_<DATE>.csv`` (``--report-dir``).
 4. **Person fields** (name, life years, province, RAA_nr) from the delegate table per G; names with surplus
    spaces trimmed. Where that table names a man the rows do not fit, ``1705_1795/corrections/person_names.json``
    gives the man they are, with the source (user, 2026-12-29). Dates are ISO (``YYYY-MM-DD``), as in 1610–1630 (until 2026-12-23: ms since 1970). The
@@ -76,6 +80,7 @@ NO_PERSON_IDS = frozenset({"-20", "not_a_name"})
 PERSON_NAMES = ROOT / "1705_1795/corrections/person_names.json"  # name fixes per id, with source (user, 2026-12-29)
 PRES_OPS = OLD / "president_18c_20260701.ops.parquet"
 IDENT = OLD / "identity_g_id_patch.json"
+V14_PRES = ROOT / "1705_1795/sources/v14_praeside_1705_1795.csv"   # step 3e (user, 2026-12-29)
 REVERSALS = ROOT / "1705_1795/corrections/obvious_review_reversals.csv"
 DATE_DEFAULT = "20261221"
 PRES_WINDOW = 365         # days: "the same period" for a president's ordinary attendance (step 3b; user, 2026-12-29)
@@ -250,6 +255,31 @@ def family(name) -> str:
     return words[0] if words else ""
 
 
+def week_province_finder(day_to_g: dict, prov_of: dict):
+    """The province whose week it is (the chair goes round ``ROTATION`` by Saturday-ending week): the majority
+    province of the given presidents that week, or else counted on from the nearest known week before and back
+    from the nearest known week after (up to 4 weeks each) when the two agree. Returns a function date -> province
+    or None."""
+    votes: dict = {}
+    for d, g in day_to_g.items():
+        if prov_of.get(g) in ROTATION:
+            votes.setdefault(pd.Period(d, "W-SAT"), []).append(prov_of[g])
+    known = {k: max(set(v), key=v.count) for k, v in votes.items()}
+
+    def week_prov(d):
+        k = pd.Period(d, "W-SAT")
+        if k in known:
+            return known[k]
+        before = next(((i, known[k - i]) for i in range(1, 5) if k - i in known), None)
+        after = next(((j, known[k + j]) for j in range(1, 5) if k + j in known), None)
+        if not (before and after):
+            return None
+        pa = ROTATION[(ROTATION.index(before[1]) + before[0]) % 7]   # counted on from the week before
+        pb = ROTATION[(ROTATION.index(after[1]) - after[0]) % 7]     # counted back from the week after
+        return pa if pa == pb else None
+    return week_prov
+
+
 def president_to_ordinary(pres_day: dict, pres_src: dict, ordinary: pd.DataFrame, pres_form: dict,
                           name_of: dict, life_of: dict | None = None,
                           window: int = PRES_WINDOW, prov_of: dict | None = None) -> tuple[dict, list[dict]]:
@@ -303,23 +333,7 @@ def president_to_ordinary(pres_day: dict, pres_src: dict, ordinary: pd.DataFrame
         gap = nearest(g, np.datetime64(d))
         if gap is not None and gap <= w and alive(g, int(d[:4])):
             stays[d] = g
-    wk_votes: dict = {}
-    for d, g in stays.items():
-        if prov_of.get(g) in ROTATION:
-            wk_votes.setdefault(pd.Period(d, "W-SAT"), []).append(prov_of[g])
-    wk_prov = {k: max(set(v), key=v.count) for k, v in wk_votes.items()}
-
-    def week_prov(d):
-        k = pd.Period(d, "W-SAT")
-        if k in wk_prov:
-            return wk_prov[k]
-        before = next(((i, wk_prov[k - i]) for i in range(1, 5) if k - i in wk_prov), None)
-        after = next(((j, wk_prov[k + j]) for j in range(1, 5) if k + j in wk_prov), None)
-        if not (before and after):
-            return None
-        pa = ROTATION[(ROTATION.index(before[1]) + before[0]) % 7]   # counted on from the week before
-        pb = ROTATION[(ROTATION.index(after[1]) - after[0]) % 7]     # counted back from the week after
-        return pa if pa == pb else None
+    week_prov = week_province_finder(stays, prov_of)
 
     for d, g in pres_day.items():
         t, y = np.datetime64(d), int(d[:4])
@@ -433,6 +447,88 @@ def first_in_list(pres_day: dict, first_of_day: dict, all_days, name_of: dict) -
     return out, rep
 
 
+def norm_name(s) -> str:
+    """Lower case, line-break hyphens joined, punctuation to spaces: 'Van Brantsen- burg.' -> 'van brantsenburg'."""
+    s = re.sub(r"(\w)-\s+(\w)", r"\1\2", str(s).lower())
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", s)).strip()
+
+
+def link_v14_names(v14_by_date: dict, ordinary: pd.DataFrame, life_of: dict | None = None,
+                   window: int = PRES_WINDOW) -> dict:
+    """Step 3e, linking. The name v14 reads after PRAESIDE ("van Noortwyck") goes to the man whose ordinary-row
+    forms within ``window`` days it matches best (the lists use the same names and lordships), at least
+    ``FORM_MIN`` alike and ``FORM_MARGIN`` ahead of the next man, alive on the day. Returns date -> (g, likeness,
+    runner-up) for the linked days."""
+    from difflib import SequenceMatcher
+    life_of = life_of or {}
+    o = ordinary.assign(year=ordinary.dt.dt.year, nf=ordinary.form.map(norm_name))
+    pairs = o.drop_duplicates(["g", "year", "nf"])[["g", "year", "nf", "dt"]]
+    span = max(1, round(window / 365))
+    by_year = {y: g for y, g in pairs.groupby("year")}
+    cache: dict = {}
+    out = {}
+    for d, name in v14_by_date.items():
+        n, y = norm_name(name), int(d[:4])
+        if not n:
+            continue
+        if (n, y) not in cache:
+            sub = pd.concat([by_year[k] for k in range(y - span, y + span + 1) if k in by_year])
+            sc: dict = {}
+            for g, f in zip(sub.g, sub.nf):
+                b, dd = life_of.get(g, (None, None))
+                if (b is not None and y < b + 18) or (dd is not None and y > dd):
+                    continue
+                sm = SequenceMatcher(None, n, f)
+                if sm.real_quick_ratio() < FORM_MIN or sm.quick_ratio() < FORM_MIN:
+                    sc.setdefault(g, 0.0)
+                    continue
+                sc[g] = max(sc.get(g, 0.0), sm.ratio())
+            top = sorted(sc.items(), key=lambda kv: -kv[1])[:2]
+            cache[(n, y)] = top
+        top = cache[(n, y)]
+        if top and top[0][1] >= FORM_MIN and (len(top) == 1 or top[0][1] - top[1][1] >= FORM_MARGIN):
+            out[d] = (top[0][0], round(top[0][1], 2), f"{top[1][0]}:{top[1][1]:.2f}" if len(top) > 1 else "")
+    return out
+
+
+def v14_presidents(pres_day: dict, pres_src: dict, v14_by_date: dict, linked: dict,
+                   name_of: dict, prov_of: dict | None = None) -> tuple[dict, list[dict], dict]:
+    """Step 3e. The president v14 reads in the presence block decides the day (user, 2026-12-29: "build it on
+    v14 for 1.2.0"): a linked v14 man replaces the president of steps 3–3d or fills a day without one; the
+    identity review's assignments stay where v14 names another man (listed). Days v14 names no one, or whose
+    name links to no man, keep steps 3–3d. Guard (user, 2026-12-29: "check the province"): where the week's
+    province is known (from the days on which v14 and steps 3–3d agree) and the v14 man is of another province
+    while the president of steps 3–3d is of the week's, the latter stays (listed): a bare family name such as
+    "Bentinck" can link to the family's man of another province."""
+    prov_of = prov_of or {}
+    week_prov = week_province_finder({d: g for d, (g, _, _) in linked.items() if pres_day.get(d) == g}, prov_of)
+    out, rep = dict(pres_day), []
+    st = {"v14_days_with_name": len(v14_by_date), "v14_linked": len(linked), "agree": 0, "replaced": 0,
+          "filled": 0, "identity_review_kept": 0, "other_province_kept": 0,
+          "unlinked": len(set(v14_by_date) - set(linked))}
+    for d, (g, like, runner) in linked.items():
+        cur = pres_day.get(d)
+        if cur == g:
+            st["agree"] += 1
+            continue
+        rec = {"date": d, "source": "v14", "from_g": cur, "from_name": name_of.get(cur), "form": v14_by_date[d],
+               "to_g": g, "to_name": name_of.get(g), "candidates": f"{g}:{like}|{runner}"}
+        if cur is not None and pres_src.get(d) == "identity_review":
+            st["identity_review_kept"] += 1
+            rep.append(rec | {"to_g": cur, "to_name": name_of.get(cur), "rule": "v14_differs_identity_review_kept"})
+            continue
+        wp = week_prov(d) if cur is not None else None
+        if wp and prov_of.get(g) != wp and prov_of.get(cur) == wp:
+            st["other_province_kept"] += 1
+            rep.append(rec | {"to_g": cur, "to_name": name_of.get(cur), "rule": "v14_other_province_kept",
+                              "week_province": wp})
+            continue
+        out[d] = g
+        st["filled" if cur is None else "replaced"] += 1
+        rep.append(rec | {"rule": "v14_fills" if cur is None else "v14_replaces"})
+    return out, rep, st
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
@@ -454,6 +550,8 @@ def main() -> None:
                     help="published release whose G numbers are fixed (default: release 1.0)")
     ap.add_argument("--pres-window", type=int, default=PRES_WINDOW,
                     help="days around a president day for his ordinary attendance (step 3b; default %(default)s)")
+    ap.add_argument("--v14-presidents", type=Path, default=V14_PRES,
+                    help="the PRAESIDE line per sitting from v14 (scripts/v14_presidents_1705_1795.py; step 3e)")
     ap.add_argument("--report-dir", type=Path, default=None,
                     help="folder for president_remap_<DATE>.csv (step 3b; default the output folder)")
     args = ap.parse_args()
@@ -656,12 +754,26 @@ def main() -> None:
     od = r6[r6["class"] == "delegate"].sort_values(["date", "offset"]).drop_duplicates("date")
     pres_day, rep_first = first_in_list(pres_day, dict(zip(od.date, od.g)), set(r6.date), name_of)
     stats["president_first_in_list"] = len(rep_first)
-    rep = rep + rep_wk + rep_first
+    # 3e. the president v14 reads in the presence block (PRAESIDE line) decides the day
+    rep_v14 = []
+    if args.v14_presidents and args.v14_presidents.exists():
+        v14 = pd.read_csv(args.v14_presidents, dtype=str)
+        v14 = v14[(v14.date_flag == "agree") & v14.name.notna() & v14.date.isin(set(r6.date))]
+        by_date = v14.groupby("date").name.agg(lambda s: s.value_counts().index[0]
+                                              if s.value_counts().iloc[0] * 2 > len(s) else None).dropna().to_dict()
+        linked = link_v14_names(by_date, ordinary, life_of, args.pres_window)
+        pres_day, rep_v14, stats["president_v14"] = v14_presidents(pres_day, pres_src, by_date, linked, name_of,
+                                                                    dict(zip(persons.id, persons.provincie)))
+        stats["president_v14"]["file"] = portable(args.v14_presidents)
+        for d in linked:
+            if pres_day.get(d) == linked[d][0]:
+                pres_src[d] = "v14"
+    rep = rep + rep_wk + rep_first + rep_v14
     rep_df = pd.DataFrame(rep, columns=["date", "source", "from_g", "from_name", "from_province", "week_province",
                                         "form", "to_g", "to_name", "rule", "candidates"])
     stats["president_to_ordinary"] = {
         "window_days": args.pres_window, "president_days_checked": len(before),
-        "stay": len(before) - int((~rep_df.rule.str.startswith("week_")).sum()),   # before steps 3c and 3d
+        "stay": len(before) - int((~rep_df.rule.str.startswith(("week_", "v14_"))).sum()),   # step 3b only
         "by_rule": rep_df.rule.value_counts().to_dict(),
         "by_source_and_rule": {f"{k[0]}|{k[1]}": int(v) for k, v in rep_df.groupby(["source", "rule"]).size().items()}}
     # person-days that only a president row made, whose president moved away, go

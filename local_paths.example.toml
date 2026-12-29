@@ -26,3 +26,5 @@
 # edition_1626_1630 = "/path/to/edition_1626_1630/consolidated"
 # output of republic_resolutions_early (RGP index)
 # resolutions_early = "/path/to/republic_resolutions_early/output"
+# republic-segmentation v14, inventories 3760-3860: lines, paragraphs, sessions (the PRAESIDE line of each sitting)
+# v14_1705_1795 = "/path/to/republic_segmentation_v14"

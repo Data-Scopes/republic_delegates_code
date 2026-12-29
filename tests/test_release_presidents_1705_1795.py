@@ -85,3 +85,35 @@ def test_first_in_list_restores_a_missed_president():
     days = list(pres) + ["1740-03-10", "1740-03-11"]
     out, rep = first_in_list(pres, {"1740-03-10": "G3", "1740-03-11": "G2"}, days, NAMES)
     assert out["1740-03-10"] == "G3" and "1740-03-11" not in out and len(rep) == 1
+
+
+def test_v14_name_links_by_the_forms_of_the_period():
+    from build_release_1705_1795_rc6 import link_v14_names
+    rows = ordinary([("G2", "1740-01-10", "bentinck"), ("G3", "1740-02-01", "van wassenaer obdam"),
+                     ("G6", "1745-01-01", "van lynden")])
+    linked = link_v14_names({"1740-03-04": "Bentinck.", "1740-03-05": "Van Wassenaer- Obdam",
+                             "1740-03-06": "van Lynden"}, rows)
+    assert linked["1740-03-04"][0] == "G2" and linked["1740-03-05"][0] == "G3"
+    assert "1740-03-06" not in linked   # van Lynden's rows are five years off
+
+
+def test_v14_replaces_fills_and_keeps_the_identity_review():
+    from build_release_1705_1795_rc6 import v14_presidents
+    pres = {"1740-03-04": "G1", "1740-03-05": "G3", "1740-03-07": "G5"}
+    src = {"1740-03-04": "rc6", "1740-03-05": "rc6", "1740-03-07": "identity_review"}
+    v14 = {"1740-03-04": "Bentinck", "1740-03-05": "van Wassenaer", "1740-03-06": "Bentinck", "1740-03-07": "x"}
+    linked = {"1740-03-04": ("G2", 1.0, ""), "1740-03-05": ("G3", 1.0, ""), "1740-03-06": ("G2", 1.0, ""),
+              "1740-03-07": ("G2", 1.0, "")}
+    out, rep, st = v14_presidents(pres, src, v14, linked, NAMES)
+    assert out == {"1740-03-04": "G2", "1740-03-05": "G3", "1740-03-06": "G2", "1740-03-07": "G5"}
+    assert (st["agree"], st["replaced"], st["filled"], st["identity_review_kept"]) == (1, 1, 1, 1)
+
+
+def test_v14_man_of_another_province_does_not_replace_the_weeks_man():
+    from build_release_1705_1795_rc6 import v14_presidents
+    # Overijssel's week (v14 and the rows agree on Haersolte on 03-07); v14 reads a bare "Bentinck" on 03-08,
+    # linked to van Rhoon (Holland); Hagmeule (Overijssel) stays
+    pres = {"1740-03-07": "G7", "1740-03-08": "G5"}
+    linked = {"1740-03-07": ("G7", 1.0, ""), "1740-03-08": ("G2", 1.0, "")}
+    out, rep, st = v14_presidents(pres, {d: "rc6" for d in pres}, {d: "x" for d in pres}, linked, NAMES, PROV)
+    assert out["1740-03-08"] == "G5" and st["other_province_kept"] == 1

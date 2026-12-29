@@ -54,7 +54,10 @@ RELEASE_INPUTS = ["release/1705_1795/release_20260701/g_number_assignment.json",
                   "release/final_release_20260701/delegates_1705_1795_20260701.json",
                   "release/final_release_20260701/president_18c_20260701.ops.parquet",
                   "release/final_release_20260701/identity_g_id_patch.json",
-                  "1705_1795/corrections/obvious_review_reversals.csv"]
+                  "1705_1795/corrections/obvious_review_reversals.csv",
+                  "1705_1795/corrections/person_names.json",
+                  "1705_1795/sources/v14_praeside_1705_1795.csv",
+                  "1705_1795/sources/v14_praeside_1705_1795.meta.json"]
 
 
 def sha256(p: Path) -> str:

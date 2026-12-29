@@ -6,6 +6,16 @@ Versioning follows `v<major>.<minor>-rc<n>` (release candidates) or
 
 ---
 
+## 1.2.0 — 2026-12-29 (not yet published)
+
+Presidents from the text: `scripts/v14_presidents_1705_1795.py` reads the name after PRAESIDE in the presence
+block of each sitting from the REPUBLIC segmentation v14 (local path `v14_1705_1795`); step 3e of
+`build_release_1705_1795_rc6.py` links it to the man whose ordinary rows of the period carry that name, with
+steps 3b–3d as fallback and a guard against a man of another province in the week's chair. Tests in
+`tests/test_release_presidents_1705_1795.py`.
+
+---
+
 ## 1.1.0 — 2026-12-29
 
 **Zenodo:** DOI [10.5281/zenodo.25761002](https://doi.org/10.5281/zenodo.25761002) (new version of the 1.0 record, 10.5281/zenodo.25599630). Code at tag `v1.1.0` (8dc3c4a).
