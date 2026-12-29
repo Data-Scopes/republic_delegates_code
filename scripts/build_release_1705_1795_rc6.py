@@ -28,6 +28,15 @@ Steps:
 3. **Presidents**: rc6's own ``class = president`` rows first; then the president patch's two old18 recoveries
    (inline offsets, legacy identification), only on dates the rc6 track leaves without a president; then the
    identity patch's 120 reviewed ``assign_president`` operations, which win on their dates. One president per day.
+   **3b. A president is an ordinary delegate of the same period** (user, 2026-12-29: "all presidents should map to
+   ordinary delegates in the same periods"; ``president_to_ordinary``): a president who attends as an ordinary
+   delegate within ``PRES_WINDOW`` days stays; else the one man of his family (first name word, particles left
+   out) who does goes in his place: where the president row has a written form, the family member whose own
+   forms it matches; else of one, him; of several, the one attending nearest the day (a tie stays and is listed);
+   if none of the family does, the written form of an rc6 president row is matched against the forms of the men
+   who do. Only men of the province whose week it is (weekly rotation) are candidates; a president of that
+   province without a candidate stays; else the day loses its president mark. A person-day that only the moved president row made goes.
+   Every change is listed in ``president_remap_<DATE>.csv`` (``--report-dir``).
 4. **Person fields** (name, life years, province, RAA_nr) from the delegate table per G; names with surplus
    spaces trimmed. Where that table names a man the rows do not fit, ``1705_1795/corrections/person_names.json``
    gives the man they are, with the source (user, 2026-12-29). Dates are ISO (``YYYY-MM-DD``), as in 1610–1630 (until 2026-12-23: ms since 1970). The
@@ -64,6 +73,10 @@ PRES_OPS = OLD / "president_18c_20260701.ops.parquet"
 IDENT = OLD / "identity_g_id_patch.json"
 REVERSALS = ROOT / "1705_1795/corrections/obvious_review_reversals.csv"
 DATE_DEFAULT = "20261221"
+PRES_WINDOW = 365         # days: "the same period" for a president's ordinary attendance (step 3b; user, 2026-12-29)
+FORM_MIN, FORM_MARGIN = 0.8, 0.05   # step 3b form match: best ratio, lead over the next man
+ROTATION = ["Gelderland", "Holland", "Zeeland", "Utrecht", "Friesland", "Overijssel", "Groningen"]  # weekly chair
+PARTICLES = {"van", "de", "der", "den", "tot", "ten", "ter", "du", "d", "la", "le", "thoe", "en", "het"}
 FROZEN_DEFAULT = ROOT / "release/release_20261223_1705_1795"   # release 1.0 (DOI 10.5281/zenodo.25599630)
 
 
@@ -225,6 +238,133 @@ def apply_splits(r6: pd.DataFrame, path: Path | None) -> tuple[pd.DataFrame, dic
     return pd.concat([r6, dup], ignore_index=True), st
 
 
+def family(name) -> str:
+    """First word of the surname part (before the comma), particles left out: 'Lynden tot de Parck, Casper' -> lynden."""
+    words = [w for w in re.split(r"[\s,'.\-]+", str(name).split(",")[0].lower()) if w and w not in PARTICLES]
+    return words[0] if words else ""
+
+
+def president_to_ordinary(pres_day: dict, pres_src: dict, ordinary: pd.DataFrame, pres_form: dict,
+                          name_of: dict, life_of: dict | None = None,
+                          window: int = PRES_WINDOW, prov_of: dict | None = None) -> tuple[dict, list[dict]]:
+    """Step 3b. ``ordinary``: columns g, dt (datetime), form: one row per ordinary delegate occurrence.
+    ``pres_form``: (g, date) -> written form of an rc6 president row; ``life_of``: g -> (birth, death) years
+    or None (a man outside his life on the day is no candidate, nor does he stay). Returns the new date -> g map (a date
+    without president is left out) and one record per president day that does not stay as it was.
+    ``prov_of``: g -> province. The chair goes round the provinces by week (``ROTATION``); the province whose week
+    it is comes from the presidents who stay that week (Saturday-ending weeks), or else is counted on from the
+    nearest known week before and back from the nearest known week after (up to 4 weeks each), when they agree. A man of another province is no candidate (user, 2026-12-29: "check the province"); a
+    president of the week's province for whom no candidate is found stays (``province_fits_kept``)."""
+    from difflib import SequenceMatcher
+    import numpy as np
+    days = {g: np.sort(s.values) for g, s in ordinary.groupby("g").dt}
+    fam_of = {g: family(name_of.get(g, "")) for g in days}
+    by_fam: dict[str, list] = {}
+    for g, f in fam_of.items():
+        by_fam.setdefault(f, []).append(g)
+    w = np.timedelta64(window, "D")
+
+    def nearest(g, t):
+        a = days.get(g)
+        if a is None or not len(a):
+            return None
+        i = np.searchsorted(a, t)
+        return min(abs(a[j] - t) for j in (i - 1, i) if 0 <= j < len(a))
+
+    life_of = life_of or {}
+
+    def alive(g, y):
+        b, dd = life_of.get(g, (None, None))
+        return not ((b is not None and y < b + 18) or (dd is not None and y > dd))
+
+    ordi = ordinary.sort_values("dt").reset_index(drop=True)
+
+    def form_scores(form, t, only):
+        """Best likeness of ``form`` to each living man's ordinary forms within the period (``only``: these men)."""
+        lo, hi = ordi.dt.searchsorted(t - w), ordi.dt.searchsorted(t + w, side="right")
+        near = ordi.iloc[lo:hi]
+        score: dict = {}
+        for (c, fm) in set(zip(near.g, near.form)):
+            if (only is not None and c not in only) or not alive(c, int(str(t)[:4])):
+                continue
+            score[c] = max(score.get(c, 0), SequenceMatcher(None, form, str(fm)).ratio())
+        return score
+
+    prov_of = prov_of or {}
+    out, rep = {}, []
+    stays = {}
+    for d, g in pres_day.items():
+        gap = nearest(g, np.datetime64(d))
+        if gap is not None and gap <= w and alive(g, int(d[:4])):
+            stays[d] = g
+    wk_votes: dict = {}
+    for d, g in stays.items():
+        if prov_of.get(g) in ROTATION:
+            wk_votes.setdefault(pd.Period(d, "W-SAT"), []).append(prov_of[g])
+    wk_prov = {k: max(set(v), key=v.count) for k, v in wk_votes.items()}
+
+    def week_prov(d):
+        k = pd.Period(d, "W-SAT")
+        if k in wk_prov:
+            return wk_prov[k]
+        before = next(((i, wk_prov[k - i]) for i in range(1, 5) if k - i in wk_prov), None)
+        after = next(((j, wk_prov[k + j]) for j in range(1, 5) if k + j in wk_prov), None)
+        if not (before and after):
+            return None
+        pa = ROTATION[(ROTATION.index(before[1]) + before[0]) % 7]   # counted on from the week before
+        pb = ROTATION[(ROTATION.index(after[1]) - after[0]) % 7]     # counted back from the week after
+        return pa if pa == pb else None
+
+    for d, g in pres_day.items():
+        t, y = np.datetime64(d), int(d[:4])
+        if d in stays:
+            out[d] = g
+            continue
+        wp = week_prov(d)
+        rec = {"date": d, "source": pres_src.get(d), "from_g": g, "from_name": name_of.get(g),
+               "form": pres_form.get((g, d)), "to_g": None, "to_name": None, "rule": None, "candidates": "",
+               "week_province": wp, "from_province": prov_of.get(g)}
+        f = family(name_of.get(g, ""))
+        cand = {c: nearest(c, t) for c in by_fam.get(f, []) if c != g} if f else {}
+        cand = {c: x for c, x in cand.items() if x is not None and x <= w and alive(c, y)
+                and (wp is None or prov_of.get(c) == wp)}
+        of_prov = {c for c, p in prov_of.items() if p == wp} if wp else None
+        fam_pick = None
+        if cand and rec["form"]:   # the form decides within the family (user, 2026-12-29)
+            sc = form_scores(rec["form"], t, set(cand))
+            top = sorted(sc.items(), key=lambda kv: -kv[1])[:2]
+            if top and top[0][1] >= FORM_MIN and (len(top) == 1 or top[0][1] - top[1][1] >= FORM_MARGIN):
+                fam_pick = top[0][0]
+                rec["candidates"] = "|".join(f"{c}:{r:.2f}" for c, r in top)
+        if fam_pick:
+            rec |= {"to_g": fam_pick, "rule": "family_form"}
+        elif len(cand) == 1:
+            rec |= {"to_g": next(iter(cand)), "rule": "family"}
+        elif len(cand) > 1:
+            best = sorted(cand.items(), key=lambda kv: kv[1])
+            rec["candidates"] = "|".join(c for c, _ in best)
+            if best[0][1] < best[1][1]:
+                rec |= {"to_g": best[0][0], "rule": "family_nearest"}
+            else:
+                rec |= {"to_g": g, "rule": "family_tie_kept"}
+        elif rec["form"]:
+            score = form_scores(rec["form"], t, of_prov)
+            top = sorted(score.items(), key=lambda kv: -kv[1])[:2]
+            rec["candidates"] = "|".join(f"{c}:{r:.2f}" for c, r in top)
+            if top and top[0][1] >= FORM_MIN and (len(top) == 1 or top[0][1] - top[1][1] >= FORM_MARGIN):
+                rec |= {"to_g": top[0][0], "rule": "form"}
+        if not rec["to_g"]:
+            if wp and prov_of.get(g) == wp and alive(g, y):
+                rec |= {"to_g": g, "rule": "province_fits_kept"}
+            else:
+                rec["rule"] = "no_ordinary_delegate_mark_removed"
+        if rec["to_g"]:
+            out[d] = rec["to_g"]
+            rec["to_name"] = name_of.get(rec["to_g"])
+        rep.append(rec)
+    return out, rep
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
@@ -244,6 +384,10 @@ def main() -> None:
                     help="name, life and province per id where the person table names a man the rows do not fit")
     ap.add_argument("--frozen-release", type=Path, default=FROZEN_DEFAULT,
                     help="published release whose G numbers are fixed (default: release 1.0)")
+    ap.add_argument("--pres-window", type=int, default=PRES_WINDOW,
+                    help="days around a president day for his ordinary attendance (step 3b; default %(default)s)")
+    ap.add_argument("--report-dir", type=Path, default=None,
+                    help="folder for president_remap_<DATE>.csv (step 3b; default the output folder)")
     args = ap.parse_args()
     DATE = args.date
     OUT = args.out or ROOT / "release" / f"release_{DATE}_rc6"
@@ -376,39 +520,8 @@ def main() -> None:
             stats["inserted_rows"] = stats.get("inserted_rows", 0) + 1
         return idx[(g, d)]
 
-    # 3. presidents
-    pres_day: dict[str, str] = {}
-    for g, d in r6[r6["class"] == "president"][["g", "date"]].drop_duplicates().itertuples(index=False):
-        if d in pres_day and pres_day[d] != g:
-            stats["rc6_days_with_two_presidents"] = stats.get("rc6_days_with_two_presidents", 0) + 1
-            continue
-        pres_day[d] = g
-    stats["president_days_rc6"] = len(pres_day)
-    ops = pd.read_parquet(PRES_OPS)
-    rec = ops[ops.source != "attendance_long_rc6"]
-    used = skipped = 0
-    for o in rec.itertuples(index=False):
-        if o.date in pres_day:
-            skipped += 1
-            continue
-        pres_day[o.date] = o.g_id
-        used += 1
-    stats["president_days_from_old18_recovery"] = used
-    stats["old18_recovery_ops_skipped_rc6_has_president"] = skipped
-    ident = json.load(open(IDENT))["apply_operations"]
-    over = 0
-    for o in ident:
-        if o["op"] == "assign_president":
-            over += pres_day.get(o["date"]) != o["g_id"]
-            pres_day[o["date"]] = o["g_id"]
-    stats["identity_review_assignments"] = sum(o["op"] == "assign_president" for o in ident)
-    stats["identity_review_changed_president"] = over
-    for d, g in pres_day.items():
-        base.at[ensure(g, d), "president"] = 1
-    stats["president_rows"] = int(base.president.sum())
-
-    # 4. person fields per G. First the name fixes: ids whose person row names a man the rows do not fit get the
-    # name, life years and province of the man they are (``--person-names``, each with its source)
+    # name fixes first: ids whose person row names a man the rows do not fit get the name, life years and province
+    # of the man they are (``--person-names``, each with its source); step 3b and step 4 use them
     fixes = json.load(open(args.person_names)) if args.person_names and args.person_names.exists() else []
     stats["person_names_applied"] = []
     for f in fixes:
@@ -419,6 +532,72 @@ def main() -> None:
             persons.loc[hit, k] = f[k]
         stats["person_names_applied"].append(f["cons_id_str"])
     persons["delegate_name"] = persons.delegate_name.map(lambda v: " ".join(v.split()) if isinstance(v, str) else v)
+
+    # 3. presidents
+    pres_day: dict[str, str] = {}
+    pres_src: dict[str, str] = {}
+    for g, d in r6[r6["class"] == "president"][["g", "date"]].drop_duplicates().itertuples(index=False):
+        if d in pres_day and pres_day[d] != g:
+            stats["rc6_days_with_two_presidents"] = stats.get("rc6_days_with_two_presidents", 0) + 1
+            continue
+        pres_day[d] = g
+        pres_src[d] = "rc6"
+    stats["president_days_rc6"] = len(pres_day)
+    ops = pd.read_parquet(PRES_OPS)
+    rec = ops[ops.source != "attendance_long_rc6"]
+    used = skipped = 0
+    for o in rec.itertuples(index=False):
+        if o.date in pres_day:
+            skipped += 1
+            continue
+        pres_day[o.date] = o.g_id
+        pres_src[o.date] = "old18_recovery"
+        used += 1
+    stats["president_days_from_old18_recovery"] = used
+    stats["old18_recovery_ops_skipped_rc6_has_president"] = skipped
+    ident = json.load(open(IDENT))["apply_operations"]
+    over = 0
+    for o in ident:
+        if o["op"] == "assign_president":
+            over += pres_day.get(o["date"]) != o["g_id"]
+            pres_day[o["date"]] = o["g_id"]
+            pres_src[o["date"]] = "identity_review"
+    stats["identity_review_assignments"] = sum(o["op"] == "assign_president" for o in ident)
+    stats["identity_review_changed_president"] = over
+    # 3b. a president is an ordinary delegate of the same period
+    ordinary = r6[r6["class"] == "delegate"][["g", "date", "lowerpattern"]].rename(columns={"lowerpattern": "form"})
+    ordinary = ordinary.assign(dt=pd.to_datetime(ordinary.date))
+    pr = r6[r6["class"] == "president"]
+    # the form without the trailing "paers" / "praeses" the lists add to the president
+    pres_form = {(g, d): re.sub(r"[\s,.]*(paers|praeses|praes)\.?$", "", f).strip()
+                 for g, d, f in zip(pr.g, pr.date, pr.lowerpattern) if isinstance(f, str)}
+    name_of = dict(zip(persons.id, persons.delegate_name))
+    num = lambda v: int(v) if pd.notna(pd.to_numeric(v, errors="coerce")) else None  # noqa: E731
+    life_of = {g: (num(b), num(d)) for g, b, d in zip(persons.id, persons.birth_year, persons.death_year)}
+    before = dict(pres_day)
+    pres_day, rep = president_to_ordinary(pres_day, pres_src, ordinary, pres_form, name_of, life_of,
+                                          args.pres_window, dict(zip(persons.id, persons.provincie)))
+    rep_df = pd.DataFrame(rep, columns=["date", "source", "from_g", "from_name", "from_province", "week_province",
+                                        "form", "to_g", "to_name", "rule", "candidates"])
+    stats["president_to_ordinary"] = {
+        "window_days": args.pres_window, "president_days_checked": len(before),
+        "stay": len(before) - len(rep_df),
+        "by_rule": rep_df.rule.value_counts().to_dict(),
+        "by_source_and_rule": {f"{k[0]}|{k[1]}": int(v) for k, v in rep_df.groupby(["source", "rule"]).size().items()}}
+    # person-days that only a president row made, whose president moved away, go
+    gone = [(b, d) for d, b in before.items() if pres_day.get(d) != b and kinds.get((b, d)) == "president"]
+    drop_ix = [idx[k] for k in gone if k in idx]
+    base = base.drop(index=drop_ix).reset_index(drop=True)
+    idx = {(g, d): i for i, (g, d) in enumerate(zip(base.g, base.date))}
+    stats["president_to_ordinary"]["person_days_removed_with_moved_president_row"] = len(drop_ix)
+    rdir = args.report_dir or OUT
+    rdir.mkdir(parents=True, exist_ok=True)
+    rep_df.to_csv(rdir / f"president_remap_{DATE}.csv", index=False)
+    for d, g in pres_day.items():
+        base.at[ensure(g, d), "president"] = 1
+    stats["president_rows"] = int(base.president.sum())
+
+    # 4. person fields per G (the name fixes ran before step 3b, which needs the right names)
     pt = persons.drop_duplicates("id").set_index("id")
     unknown = sorted(set(base.g) - set(pt.index))
     assert not unknown, f"G without a person row: {unknown[:5]}"

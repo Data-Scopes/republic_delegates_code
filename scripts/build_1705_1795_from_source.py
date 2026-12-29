@@ -142,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     # 5. release JSON
     run(["uv", "run", "--with", "pandas", "--with", "pyarrow", "python",
          str(ROOT / "scripts/build_release_1705_1795_rc6.py"),
-         "--attendance-long", str(bake_p), "--date", a.date, "--out", str(rel)]
+         "--attendance-long", str(bake_p), "--date", a.date, "--out", str(rel), "--report-dir", str(audit)]
         + (["--splits", str(a.ws / "splits_reviewed.json")] if (a.ws / "splits_reviewed.json").exists() else []), ROOT)
 
     # 6. record
