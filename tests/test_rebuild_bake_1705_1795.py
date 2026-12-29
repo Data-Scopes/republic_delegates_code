@@ -226,3 +226,12 @@ def test_add_entries_refuses_existing_key():
     rows = pd.DataFrame({"src_row": [5], "src_id": ["1"], "bake_id": ["9"]})
     with pytest.raises(ValueError):
         rec.add_entries({"5": {"to_id": "7"}}, rows, "20261222")
+
+
+def test_active_correction_to_placeholder_drops_row():
+    # the app applies the active layer before build_merged's placeholder filter: the row leaves the bake;
+    # a staged correction to -20 comes after the filter and stays
+    t, _ = run(["10", "11"], staged_corrections={"1": "-20"},
+               corrections={"0": {"to_id": "-20", "from_id": "10"}})
+    assert L(t["result_id"]) == [None, "-20"]
+    assert L(t["dropped"]) == ["placeholder by active correction", None]

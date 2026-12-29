@@ -236,6 +236,13 @@ def rebuild(src: pd.DataFrame, layers: dict[str, pd.DataFrame], remap: dict[str,
         for r, sl in enumerate(split_left):
             if kept[r] and sl:
                 cur[r], by[r] = resolve_id(sl), "staged_splits"
+    # the app applies the active layer once before build_merged's placeholder filter (bake_headless), so an active
+    # correction to a placeholder (-1, -20) removes the row from the bake; staged/approved ones to -20 stay as -20
+    if "corrections" in t.columns:
+        for r, v in enumerate(t["corrections"]):
+            if v in PLACEHOLDERS and kept[r]:
+                cur[r], by[r] = None, "corrections"
+                t.at[r, "dropped"] = "placeholder by active correction"
     t["result_id"] = cur
     t["decided_by"] = by
     # rows the app hit when it read a source-row key (SOURCE_ROW_SOURCES) as an app row;

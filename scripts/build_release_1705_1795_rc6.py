@@ -11,7 +11,9 @@ Steps:
    Then the obvious review reversals (``1705_1795/corrections/obvious_review_reversals.csv``, from
    ``check_review_reassignments_1705_1795.py``) put rows back on the code's person, by day and offsets.
    Rows whose id is in ``NO_PERSON_IDS`` are dropped: -20 marks the ZEx attendance ("prince van orange en
-   nassau"), which is no delegate and gets no G number (user, 2026-12-22). The ids stay in the bake for rebuilds.
+   nassau"), which is no delegate and gets no G number (user, 2026-12-22); ``not_a_name`` (a correction's to_id)
+   marks a written form that is no name, such as text after the list (user, 2026-12-29). The ids stay in the bake
+   for rebuilds.
 1. **G per rc6 person** through ``g_number_assignment`` (cons_id_str → g_id). rc6 persons without a G (those rc7
    had replaced) take the G number release 1.0 gave them (``--frozen-release``, a fixed register: published
    numbers never move and are never given to another man; the build fails if one would be); only ids 1.0 had no
@@ -27,7 +29,8 @@ Steps:
    (inline offsets, legacy identification), only on dates the rc6 track leaves without a president; then the
    identity patch's 120 reviewed ``assign_president`` operations, which win on their dates. One president per day.
 4. **Person fields** (name, life years, province, RAA_nr) from the delegate table per G; names with surplus
-   spaces trimmed. Dates are ISO (``YYYY-MM-DD``), as in 1610–1630 (until 2026-12-23: ms since 1970). The
+   spaces trimmed. Where that table names a man the rows do not fit, ``1705_1795/corrections/person_names.json``
+   gives the man they are, with the source (user, 2026-12-29). Dates are ISO (``YYYY-MM-DD``), as in 1610–1630 (until 2026-12-23: ms since 1970). The
    delegates JSON lists only men with attendance (user, 2026-12-23).
 5. **Splits** (``--splits``, before step 1): a row whose form holds two delegates run together gets the left man,
    and a copy the right man (``apply_splits``). Column ``split`` = 1 marks a person-day that exists only through
@@ -53,7 +56,10 @@ from local_paths import local_path, portable  # noqa: E402
 RC6_DEFAULT = ROOT / "1705_1795/consolidated/attendance_long_1705_1795_v1.0-rc6.parquet"
 OLD = ROOT / "release/final_release_20260701"
 GNUM = ROOT / "release/1705_1795/release_20260701/g_number_assignment.json"
-NO_PERSON_IDS = frozenset({"-20"})  # ZEx attendance: no delegate, no G (user, 2026-12-22)
+# marks for rows that are no person: dropped, counted per mark. -20: the ZEx attendance (user, 2026-12-22);
+# not_a_name: the written form is no name, e.g. text after the list read as one (user, 2026-12-29)
+NO_PERSON_IDS = frozenset({"-20", "not_a_name"})
+PERSON_NAMES = ROOT / "1705_1795/corrections/person_names.json"  # name fixes per id, with source (user, 2026-12-29)
 PRES_OPS = OLD / "president_18c_20260701.ops.parquet"
 IDENT = OLD / "identity_g_id_patch.json"
 REVERSALS = ROOT / "1705_1795/corrections/obvious_review_reversals.csv"
@@ -234,6 +240,8 @@ def main() -> None:
                          "src_row -> {left_id, right_id}; default none")
     ap.add_argument("--new-delegates", default=str(local_path("worksheet") / "new_delegates.json"),
                     help="the worksheet's added persons (province by identical name for republic_add_* ids)")
+    ap.add_argument("--person-names", type=Path, default=PERSON_NAMES,
+                    help="name, life and province per id where the person table names a man the rows do not fit")
     ap.add_argument("--frozen-release", type=Path, default=FROZEN_DEFAULT,
                     help="published release whose G numbers are fixed (default: release 1.0)")
     args = ap.parse_args()
@@ -399,7 +407,17 @@ def main() -> None:
         base.at[ensure(g, d), "president"] = 1
     stats["president_rows"] = int(base.president.sum())
 
-    # 4. person fields per G
+    # 4. person fields per G. First the name fixes: ids whose person row names a man the rows do not fit get the
+    # name, life years and province of the man they are (``--person-names``, each with its source)
+    fixes = json.load(open(args.person_names)) if args.person_names and args.person_names.exists() else []
+    stats["person_names_applied"] = []
+    for f in fixes:
+        hit = persons.RAA_nr.astype(str) == f["cons_id_str"]
+        assert hit.sum() == 1, f"person-names: {f['cons_id_str']} matches {int(hit.sum())} person rows"
+        for k in ("delegate_name", "birth_year", "death_year", "provincie"):
+            persons[k] = persons[k].astype(object)
+            persons.loc[hit, k] = f[k]
+        stats["person_names_applied"].append(f["cons_id_str"])
     persons["delegate_name"] = persons.delegate_name.map(lambda v: " ".join(v.split()) if isinstance(v, str) else v)
     pt = persons.drop_duplicates("id").set_index("id")
     unknown = sorted(set(base.g) - set(pt.index))
